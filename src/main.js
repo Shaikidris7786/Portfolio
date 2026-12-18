@@ -54,7 +54,7 @@ document.getElementById('year').textContent = new Date().getFullYear();
 async function start3D() {
   const canvas = document.getElementById('scene');
   const THREE = await import('../vendor/three.min.js');
-  const { createAgentCore } = await import('./agentCore.js');
+  const { createAgentCore, decodePoints, decodeMesh } = await import('./agentCore.js');
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: innerWidth >= 768, alpha: true, powerPreference: 'high-performance' });
   const pixelRatio = () => Math.min(devicePixelRatio || 1, 2);
@@ -66,7 +66,19 @@ async function start3D() {
 
   const small = innerWidth < 768;
   const nodeCount = small ? 1400 : 3200;
-  const core = createAgentCore(THREE, { nodeCount, maxEdges: small ? 2000 : 5000, reducedMotion, pixelRatio: pixelRatio() });
+  // The brain modelled in Blender (tools/brain.py); the generated one if it can't load.
+  const load = async (name, decode) => {
+    try {
+      const res = await fetch(new URL(`../assets/${name}`, import.meta.url));
+      return res.ok ? decode(await res.arrayBuffer()) : null;
+    } catch { return null; }
+  };
+  const [nodes, mesh] = await Promise.all([
+    load('brain-points.bin', (b) => decodePoints(b, nodeCount)),
+    load('brain-mesh.bin', decodeMesh),
+  ]);
+  const brainSource = nodes ? 'blender' : 'generated';
+  const core = createAgentCore(THREE, { nodeCount, maxEdges: small ? 2000 : 5000, reducedMotion, pixelRatio: pixelRatio(), nodes, mesh });
   scene.add(core.group);
 
   const centers = clusterCenters();
@@ -155,7 +167,7 @@ async function start3D() {
   });
   addEventListener('keydown', (e) => { if (e.key === 's' && !e.metaKey && !e.ctrlKey) core.shake(); });
 
-  window.__portfolio = { camera, renderer, core, nodeCount, progress, frame: currentFrame };
+  window.__portfolio = { camera, renderer, core, nodeCount, brainSource, progress, frame: currentFrame };
 }
 
 function fallback(err) {

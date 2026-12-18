@@ -205,6 +205,24 @@ await check('tap the brain to shake it', async () => {
   await ctx.close();
 });
 
+await check('uses the Blender brain; falls back to the generated one if it cannot load', async () => {
+  const a = await open();
+  assert.equal(await a.page.evaluate(() => window.__portfolio.brainSource), 'blender');
+  assert.deepEqual(a.errors, []);
+  await a.ctx.close();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(/brain-points\.bin/, (r) => r.abort());
+  await page.route(/fonts\./, (r) => r.abort());
+  await page.goto(URL_);
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => window.__portfolio?.brainSource), 'generated');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');

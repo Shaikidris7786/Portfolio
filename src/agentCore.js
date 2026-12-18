@@ -94,6 +94,56 @@ export function generateNodes(count, seed) {
   return out;
 }
 
+// Points modelled in Blender (tools/brain.py): little-endian int16 triples
+// scaled by 8000, shuffled so any prefix is an even sample of the surface.
+export function decodePoints(buffer, count) {
+  const raw = new DataView(buffer);
+  const n = Math.min(count, Math.floor(buffer.byteLength / 6));
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) out[i] = raw.getInt16(i * 2, true) / 8000;
+  return out;
+}
+
+// Decimated surface for the hologram (tools/brain.py writes it): uint32
+// vertexCount, uint32 indexCount, int16 positions / 8000, int8 normals / 127
+// (padded to an even length), uint16 indices.
+export function decodeMesh(buffer) {
+  const dv = new DataView(buffer);
+  const vc = dv.getUint32(0, true), ic = dv.getUint32(4, true);
+  const positions = new Float32Array(vc * 3), normals = new Float32Array(vc * 3), indices = new Uint16Array(ic);
+  let o = 8;
+  for (let i = 0; i < vc * 3; i++, o += 2) positions[i] = dv.getInt16(o, true) / 8000;
+  for (let i = 0; i < vc * 3; i++, o++) normals[i] = dv.getInt8(o) / 127;
+  o += o % 2;
+  for (let i = 0; i < ic; i++, o += 2) indices[i] = dv.getUint16(o, true);
+  return { positions, normals, indices };
+}
+
+const SHELL_VERT = /* glsl */ `
+  varying float vRim;
+  varying float vSide;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vec3 n = normalize(normalMatrix * normal);
+    // Bright where the surface turns away from the eye: fold walls glow.
+    vRim = 1.0 - abs(dot(n, normalize(-mv.xyz)));
+    vSide = position.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const SHELL_FRAG = /* glsl */ `
+  uniform float uOpacity;
+  varying float vRim;
+  varying float vSide;
+  void main() {
+    vec3 cyan = vec3(0.30, 0.89, 1.0), violet = vec3(0.55, 0.36, 0.96);
+    vec3 c = mix(cyan, violet, smoothstep(-1.6, 1.6, vSide));
+    float a = pow(vRim, 2.2) * uOpacity;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(c, a);
+  }
+`;
+
 export function clusterCenters() {
   return [[3.5, 0, 0], [-3, 1.5, -1], [0, -2.5, 3]];
 }
@@ -150,9 +200,12 @@ const VERT = /* glsl */ `
   varying vec3 vColor;
   uniform float uPixelRatio;
   uniform float uMaxSize;
+  uniform float uDepthFade;
   void main() {
-    vColor = aColor;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    // Dim the far side of the brain so the near surface (and its folds) reads.
+    float behind = mv.z - (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).z;
+    vColor = aColor * mix(1.0, mix(0.16, 1.0, smoothstep(-1.4, 0.9, behind)), uDepthFade);
     // Clamp so nodes near the close-up camera don't turn into giant blobs.
     gl_PointSize = min(aSize * (60.0 / -mv.z), uMaxSize) * uPixelRatio;
     gl_Position = projectionMatrix * mv;
@@ -174,9 +227,12 @@ const FRAG = /* glsl */ `
 const LINE_VERT = /* glsl */ `
   attribute vec3 aColor;
   varying vec3 vColor;
+  uniform float uDepthFade;
   void main() {
-    vColor = aColor;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    float behind = mv.z - (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).z;
+    vColor = aColor * mix(1.0, mix(0.1, 1.0, smoothstep(-1.4, 0.9, behind)), uDepthFade);
+    gl_Position = projectionMatrix * mv;
   }
 `;
 const LINE_FRAG = /* glsl */ `
@@ -192,19 +248,21 @@ function glowMaterial(THREE, pixelRatio, maxSize = 22) {
   return new THREE.ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
-    uniforms: { uPixelRatio: { value: pixelRatio }, uMaxSize: { value: maxSize } },
+    uniforms: { uPixelRatio: { value: pixelRatio }, uMaxSize: { value: maxSize }, uDepthFade: { value: 1 } },
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     transparent: true,
   });
 }
 
-export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, reducedMotion = false, pixelRatio = 1 } = {}) {
+export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, reducedMotion = false, pixelRatio = 1, nodes = null, mesh = null } = {}) {
   const rand = mulberry32(42);
-  const base = generateNodes(nodeCount, 7);
+  // The Blender-modelled brain when it loaded; the generated one otherwise.
+  const base = nodes && nodes.length >= 9 ? nodes : generateNodes(nodeCount, 7);
+  nodeCount = base.length / 3;
   const groups = assignGroups(base, rand);
   const centers = clusterCenters();
-  const edges = buildEdges(base, 0.26, maxEdges);
+  const edges = buildEdges(base, 0.21, maxEdges);
 
   // Each node's offset inside its cluster (or hub) once the core opens.
   const local = new Float32Array(nodeCount * 3);
@@ -245,6 +303,7 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
   edgeGeo.setAttribute('aColor', new THREE.BufferAttribute(edgeCol, 3));
   const lines = new THREE.LineSegments(edgeGeo, new THREE.ShaderMaterial({
     vertexShader: LINE_VERT, fragmentShader: LINE_FRAG,
+    uniforms: { uDepthFade: { value: 1 } },
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
   }));
   lines.frustumCulled = false;
@@ -264,6 +323,21 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
   pulsePoints.frustumCulled = false;
   pulsePoints.visible = pulseCount > 0;
   group.add(pulsePoints);
+
+  // Hologram of the Blender surface: shows the folds the points can't.
+  let shell = null;
+  if (mesh) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
+    g.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+    shell = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      vertexShader: SHELL_VERT, fragmentShader: SHELL_FRAG,
+      uniforms: { uOpacity: { value: 0.55 } },
+      blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    group.add(shell);
+  }
 
   // The single node the close-up camera looks at.
   const heartGeo = new THREE.BufferGeometry();
@@ -334,6 +408,14 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     group.position.set(Math.sin(time * 47) * 0.12 * lvl, Math.sin(time * 39 + 1) * 0.08 * lvl, 0);
     nodeGeo.attributes.position.needsUpdate = true;
     nodeGeo.attributes.aColor.needsUpdate = true;
+    // The hologram turns with the closed brain and fades as it opens.
+    if (shell) {
+      shell.rotation.y = -angle; // the points turn the other way round the y axis
+      shell.material.uniforms.uOpacity.value = 0.55 * Math.max(0, 1 - s * 1.6);
+      shell.visible = s < 0.62;
+    }
+    // Depth dimming only makes sense while it is one closed brain.
+    points.material.uniforms.uDepthFade.value = lines.material.uniforms.uDepthFade.value = 1 - s;
 
     for (let e = 0; e < edgeCount; e++) {
       const a = edges[e * 2], b = edges[e * 2 + 1];
