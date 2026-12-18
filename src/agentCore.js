@@ -24,7 +24,8 @@ function mulberry32(seed) {
 
 // Brain-shaped point cloud. Axes: x front(+)/back(-), y up, z left/right.
 // Cerebrum (two hemispheres with a gap between them, folds traced by
-// concentrating points along curvy contour lines), cerebellum, brain stem.
+// concentrating points along curvy contour lines). Emoji-style: no
+// cerebellum or stem hanging underneath.
 const FOLD_DIRS = [[0.8, 0.5, 0.3], [-0.3, 0.9, 0.4], [0.2, -0.3, 0.95], [0.6, -0.7, 0.4], [-0.9, 0.1, 0.45]]
   .map((d) => { const l = Math.hypot(...d); return d.map((v) => v / l); });
 const FOLD_K = [7.3, 8.9, 6.1, 10.4, 9.2];
@@ -66,27 +67,11 @@ function cerebrumPoint(rand) {
   }
 }
 
-function cerebellumPoint(rand) {
-  for (;;) {
-    const u = randomDir(rand);
-    const y = -1.2 + u[1] * 0.48;
-    // Fine horizontal striations.
-    if (rand() > 0.3 + 0.7 * Math.abs(Math.sin(y * 16))) continue;
-    return [-1.75 + u[0] * 0.72, y, u[2] * 1.15];
-  }
-}
-
-function stemPoint(rand) {
-  const t = rand(), a = rand() * Math.PI * 2, r = 0.26 * (1 - t * 0.25);
-  return [-0.85 - t * 0.3 + Math.cos(a) * r, -0.55 - t * 1.05, Math.sin(a) * r];
-}
-
 export function generateNodes(count, seed) {
   const rand = mulberry32(seed);
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    const pick = rand();
-    const p = pick < 0.86 ? cerebrumPoint(rand) : pick < 0.97 ? cerebellumPoint(rand) : stemPoint(rand);
+    const p = cerebrumPoint(rand);
     out[i * 3] = p[0];
     out[i * 3 + 1] = p[1];
     out[i * 3 + 2] = p[2];

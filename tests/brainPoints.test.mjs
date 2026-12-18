@@ -49,11 +49,14 @@ test('Blender brain: two hemispheres split along the top', () => {
   assert.ok(Math.min(left, right) / Math.max(left, right) > 0.8, `left ${left} right ${right}`);
 });
 
-test('Blender brain: cerebellum low at the back', () => {
+test('Blender brain: emoji-style, nothing hangs below the back (no cerebellum or stem)', () => {
   const n = decodePoints(buf, 3200);
-  let backLow = 0;
-  for (let i = 0; i < n.length; i += 3) if (n[i] < -1.2 && n[i + 1] < -0.6) backLow++;
-  assert.ok(backLow > 3200 * 0.05, `back-low points ${backLow}`);
+  let back = Infinity, mid = Infinity;
+  for (let i = 0; i < n.length; i += 3) {
+    if (n[i] < -0.8) back = Math.min(back, n[i + 1]);
+    else if (n[i] < 0.8) mid = Math.min(mid, n[i + 1]);
+  }
+  assert.ok(back > mid - 0.05, `lowest at the back ${back}, in the middle ${mid}`);
 });
 
 import { decodeMesh } from '../src/agentCore.js';

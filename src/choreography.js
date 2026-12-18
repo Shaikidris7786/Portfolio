@@ -5,7 +5,7 @@
 
 export const KEYFRAMES = [
   // Front view: the whole core, name behind it.
-  { id: 'hero',    cam: [0, 0.3, 8],     target: [0, -0.55, 0],   spread: 0,   focus: -1, glow: 0 },
+  { id: 'hero',    cam: [0, 0.3, 11],    target: [0, -0.05, 0],   spread: 0,   focus: -1, glow: 0 },
   // Top view: the core opens into a network.
   { id: 'what',    cam: [-2.4, 12, 0.01], target: [-2.4, 0, 0],   spread: 1,   focus: -1, glow: 0 },
   // Career: the points morph into a figure, one pose per role.

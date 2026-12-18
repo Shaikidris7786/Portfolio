@@ -31,12 +31,14 @@ body {
 :root { --hero-h: 220vh; }
 @supports (height: 1svh) { :root { --hero-h: 220svh; } }
 
+/* The name: a bright title pinned at the top, in front of the scene, with
+   the globe framed below it. Wraps to two lines on narrow phones. */
 .backdrop-name {
   position: absolute;
   inset: 0 0 auto 0;
   height: var(--hero-h);
   margin: 0;
-  z-index: 0;
+  z-index: 2;
   pointer-events: none;
 }
 .backdrop-name > span {
@@ -45,16 +47,20 @@ body {
   height: 100vh;
   height: 100svh;
   display: grid;
-  place-content: center;
+  place-content: start center;
+  padding: 6vh 4vw 0;
+  padding-top: 6svh;
+  box-sizing: border-box;
   text-align: center;
-  font-size: clamp(4.5rem, 19vw, 17rem);
+  font-size: clamp(2.8rem, 8.6vw, 8rem);
   font-weight: 800;
-  line-height: 0.86;
-  letter-spacing: -0.04em;
+  line-height: 0.95;
+  letter-spacing: 0.03em;
   color: transparent;
-  background: linear-gradient(180deg, rgba(233, 236, 245, 0.22), rgba(233, 236, 245, 0.05));
+  background: linear-gradient(90deg, #fff 0%, #dff6ff 35%, var(--cyan) 70%, var(--violet) 100%);
   -webkit-background-clip: text;
   background-clip: text;
+  filter: drop-shadow(0 0 22px rgba(77, 226, 255, 0.35));
   user-select: none;
 }
 
@@ -105,7 +111,7 @@ main { position: relative; z-index: 2; }
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 0 7vw 9vh;
+  padding: 0 7vw 4.5vh;
 }
 
 /* Two lines share one spot and cross-fade: the globe's, then the brain's.
@@ -295,7 +301,7 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
   .panel--center { padding-bottom: 8svh; }
   .dots { display: none; }
 
-  .backdrop-name > span { font-size: 25vw; padding-bottom: 40svh; }
+  .backdrop-name > span { font-size: 17vw; padding-top: 7svh; }
   .tagline { font-size: 1.35rem; }
   .scroll-hint { margin-top: 2.5svh; }
 
@@ -336,7 +342,7 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
   .big { font-size: 2.6rem; }
   .dots { right: 10px; gap: 10px; }
   .hero-pin { padding-bottom: 4svh; }
-  .panel--hero .eyebrow { display: none; }
+  .backdrop-name > span { font-size: 6.5vw; padding-top: 4svh; }
   .scroll-hint { display: none; }
   .panel--center { padding-bottom: 4svh; }
   .big { font-size: 2.2rem; margin-bottom: 0; }

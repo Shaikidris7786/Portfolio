@@ -15,6 +15,9 @@ Writes to <out_dir>:
                       (x front, y up, z left/right), shuffled so any prefix is
                       an even sample. Sulci get fewer points, so folds read as
                       dark grooves between bright gyri.
+
+The look is the brain emoji: two plump hemispheres with a few thick,
+rounded folds, and no cerebellum or stem hanging underneath.
     brain-preview.png a render (with --render)
 
 Blender axes inside this script: x front(+)/back(-), y left/right, z up.
@@ -33,7 +36,8 @@ OUT = os.path.abspath(ARGS[0] if ARGS else "assets")
 RENDER = "--render" in ARGS
 SEED = 7
 POINTS = 5000
-SHARE = {"cerebrum": 0.86, "cerebellum": 0.11, "stem": 0.03}
+TUBE = 0.25  # half-width of a fold, in model units
+SHARE = {"cerebrum": 1.0}
 
 random.seed(SEED)
 noise.seed_set(SEED)
@@ -50,11 +54,22 @@ def ico(subdivisions):
     return bpy.context.active_object
 
 
+def field(q):
+    warp = noise.noise_vector(q * 0.9) * 0.7
+    return noise.noise(q * 1.8 + warp)
+
+
 def fold(p, seed):
-    """Meandering fold field: its zero lines are the sulci."""
+    """Distance from p to the nearest sulcus (a zero line of a meandering field).
+
+    The field divided by its gradient approximates the distance, so every gyrus
+    gets the same rounded cross-section, like the emoji's cartoon folds.
+    """
     q = p + Vector((seed * 13.1, seed * 7.7, seed * 3.3))
-    warp = noise.noise_vector(q * 1.1) * 0.9 + noise.noise_vector(q * 2.6) * 0.25
-    return noise.noise(q * 2.8 + warp)
+    n = field(q)
+    e = 0.01
+    grad = Vector((field(q + Vector((e, 0, 0))) - n, field(q + Vector((0, e, 0))) - n, field(q + Vector((0, 0, e))) - n)) / e
+    return abs(n) / max(grad.length, 0.3)
 
 
 def hemisphere(side, seed):
@@ -65,25 +80,26 @@ def hemisphere(side, seed):
         u = v.co.normalized()
         lateral = max(0.0, u.y)  # 0 on the inner (medial) face, 1 at the outer side
         # Ellipsoid, narrower at the front, flat medial wall facing the other half.
-        x = u.x * 2.45
-        ly = u.y * (1.45 if u.y > 0 else 0.45) * (1 - 0.12 * max(0.0, u.x))
+        x = u.x * 2.3
+        ly = u.y * (1.4 if u.y > 0 else 0.45) * (1 - 0.08 * max(0.0, u.x))
         y = 0.51 + ly
-        z = u.z * 1.5
+        z = u.z * 1.6
         if z < 0:
-            z *= 0.55  # flatter underside
-        # Temporal lobe: hangs down at the side, toward the front.
-        z -= 0.55 * math.exp(-(((x - 0.55) / 0.85) ** 2)) * lateral * smoothstep(0.35, -0.6, u.z)
-        # Frontal lobe a touch taller than the occipital.
-        z += 0.12 * (x / 2.45) * max(0.0, u.z)
+            z *= 0.72  # rounded, slightly flatter underside
+        # A soft temporal bulge low at the side, toward the front.
+        z -= 0.28 * math.exp(-(((x - 0.5) / 0.9) ** 2)) * lateral * smoothstep(0.35, -0.6, u.z)
         p = Vector((x, y, z))
-        n = fold(p, seed)
-        g = 1 - smoothstep(0.0, 0.16, abs(n))  # 1 inside a sulcus
+        dist = fold(p, seed)
+        g = 1 - smoothstep(0.0, 0.06, dist)  # 1 inside a sulcus
+        r = min(dist / TUBE, 1.0)
+        tube = math.sqrt(r * (2 - r))  # quarter circle: groove floor up to the top of the fold
         # Lateral (Sylvian) fissure: a deep groove rising toward the back.
-        zl = 0.05 - 0.26 * x
-        sylv = math.exp(-(((z - zl) / 0.08) ** 2)) * smoothstep(0.2, 0.6, lateral) * smoothstep(1.6, 0.9, x) * smoothstep(-1.4, -0.8, x)
+        zl = -0.05 - 0.22 * x
+        sylv = math.exp(-(((z - zl) / 0.09) ** 2)) * smoothstep(0.2, 0.6, lateral) * smoothstep(1.6, 0.9, x) * smoothstep(-1.4, -0.8, x)
         g = max(g, sylv)
         out = (p - Vector((0.0, 0.9, 0.15))).normalized()
-        d = -0.11 * g + 0.04 * math.sqrt(smoothstep(0.16, 0.6, abs(n))) - 0.1 * sylv
+        # Gyri puff up into rounded tubes, like the emoji's cartoon folds.
+        d = 0.19 * tube - 0.16 - 0.08 * sylv
         p += out * d
         v.co = Vector((p.x, side * p.y, p.z))
         groove.append(g)
@@ -93,40 +109,6 @@ def hemisphere(side, seed):
         bpy.ops.mesh.flip_normals()
         bpy.ops.object.mode_set(mode="OBJECT")
     ob.name = "Hemisphere.R" if side > 0 else "Hemisphere.L"
-    return ob, groove
-
-
-def cerebellum():
-    ob = ico(5)
-    groove = []
-    for v in ob.data.vertices:
-        u = v.co.normalized()
-        p = Vector((-1.62 + u.x * 0.85, u.y * 1.25, -0.95 + u.z * 0.55))
-        # Folia: fine horizontal ridges; a shallow notch down the middle.
-        ridge = abs(math.sin((p.z + 0.95) * 30 + 1.5 * noise.noise(p * 2.0)))
-        g = 1 - smoothstep(0.0, 0.35, ridge)
-        notch = math.exp(-((p.y / 0.18) ** 2)) * max(0.0, u.x)
-        out = (p - Vector((-1.62, 0, -0.95))).normalized()
-        p += out * (-0.045 * g - 0.12 * notch)
-        v.co = p
-        groove.append(g)
-    ob.name = "Cerebellum"
-    return ob, groove
-
-
-def stem():
-    ob = ico(4)
-    groove = []
-    tilt = -0.22
-    for v in ob.data.vertices:
-        u = v.co.normalized()
-        r = 0.33 - 0.06 * (u.z + 1) * -0.5
-        lx, ly, lz = u.x * r, u.y * r, u.z * 0.8
-        x = -0.88 + lx * math.cos(tilt) + lz * math.sin(tilt)
-        z = -1.35 - lx * math.sin(tilt) + lz * math.cos(tilt)
-        v.co = Vector((x, ly, z))
-        groove.append(0.0)
-    ob.name = "Brainstem"
     return ob, groove
 
 
@@ -153,7 +135,7 @@ def sample(ob, groove, count, rng):
     return pts
 
 
-DECIMATE = {"Hemisphere.R": 0.17, "Hemisphere.L": 0.17, "Cerebellum": 0.5, "Brainstem": 0.6}
+DECIMATE = {"Hemisphere.R": 0.2, "Hemisphere.L": 0.2}
 
 
 def web_mesh(ob):
@@ -205,8 +187,6 @@ def main():
     rng = random.Random(SEED)
     parts = {
         "cerebrum": [hemisphere(+1, 1), hemisphere(-1, 2)],
-        "cerebellum": [cerebellum()],
-        "stem": [stem()],
     }
     mat = material()
     points, meshes = [], []
@@ -216,9 +196,6 @@ def main():
             n = total // len(obs) + (total % len(obs) if i == 0 else 0)
             points += sample(ob, groove, n, rng)
             meshes.append(web_mesh(ob))
-            if ob.name == "Brainstem":  # the only coarse part; the rest is dense enough
-                mod = ob.modifiers.new("Smooth", "SUBSURF")
-                mod.levels = mod.render_levels = 1
             ob.data.materials.append(mat)
             for poly in ob.data.polygons:
                 poly.use_smooth = True

@@ -93,16 +93,25 @@ async function start3D() {
   }
 
   // Portrait phones stack the cards at the bottom, so render the scene
-  // shifted up into the free space above them.
+  // shifted up into the free space above them. The intro has no card (just
+  // the name on top and a line at the bottom), so the lift eases in only
+  // once the brain is out.
   const isPortraitPhone = () => innerWidth < 768 && innerHeight > innerWidth;
+  let lift = -1;
   function layoutView() {
-    if (isPortraitPhone()) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.2, innerWidth, innerHeight);
-    else camera.clearViewOffset();
+    if (!isPortraitPhone()) { lift = -1; camera.clearViewOffset(); return; }
+    const t = Math.min(1, Math.max(0, (progress() * LAST - 0.5) / 0.4));
+    const want = 0.04 + 0.16 * t * t * (3 - 2 * t);
+    if (Math.abs(want - lift) < 1e-4) return;
+    lift = want;
+    camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * lift, innerWidth, innerHeight);
+    camera.updateProjectionMatrix();
   }
   layoutView();
 
   function onResize() {
     camera.aspect = innerWidth / innerHeight;
+    lift = -1; // the screen size changed: recompute the offset
     layoutView();
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(pixelRatio());
@@ -144,6 +153,7 @@ async function start3D() {
   function tick(now) {
     const f = currentFrame();
     syncPage(f);
+    layoutView();
     desired(f);
     if (reducedMotion || first) {
       camera.position.copy(wantCam);

@@ -36,11 +36,14 @@ test('two hemispheres split by a gap along the top', () => {
   assert.ok(Math.min(left, right) / Math.max(left, right) > 0.8, `left ${left} right ${right}`);
 });
 
-test('a cerebellum hangs low at the back', () => {
+test('emoji-style: nothing hangs below the back (no cerebellum or stem)', () => {
   const n = generateNodes(2000, 7);
-  let backLow = 0;
-  for (let i = 0; i < n.length; i += 3) if (n[i] < -1.4 && n[i + 1] < -0.7) backLow++;
-  assert.ok(backLow > 2000 * 0.05, `back-low nodes ${backLow}`);
+  let back = Infinity, mid = Infinity;
+  for (let i = 0; i < n.length; i += 3) {
+    if (n[i] < -0.8) back = Math.min(back, n[i + 1]);
+    else if (n[i] < 0.8) mid = Math.min(mid, n[i + 1]);
+  }
+  assert.ok(back > mid - 0.05, `lowest at the back ${back}, in the middle ${mid}`);
 });
 
 test('buildEdges connects only near nodes and respects the cap', () => {
