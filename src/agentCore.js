@@ -255,7 +255,24 @@ function glowMaterial(THREE, pixelRatio, maxSize = 22) {
   });
 }
 
-export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, reducedMotion = false, pixelRatio = 1, nodes = null, mesh = null } = {}) {
+// Career poses (tools/shapes.py): uint32 shapeCount, uint32 pointCount, then
+// per shape pointCount int16 triples / 8000. Returns each shape's first
+// `count` points; point i matches point i of brain-points.bin.
+export function decodeShapes(buffer, count) {
+  const dv = new DataView(buffer);
+  const sc = dv.getUint32(0, true), pc = dv.getUint32(4, true);
+  const n = Math.min(count, pc);
+  return Array.from({ length: sc }, (_, k) => {
+    const out = new Float32Array(n * 3);
+    const o = 8 + k * pc * 6;
+    for (let i = 0; i < n * 3; i++) out[i] = dv.getInt16(o + i * 2, true) / 8000;
+    return out;
+  });
+}
+
+const ORIGIN = [0, 0, 0];
+
+export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, reducedMotion = false, pixelRatio = 1, nodes = null, mesh = null, shapes = null } = {}) {
   const rand = mulberry32(42);
   // The Blender-modelled brain when it loaded; the generated one otherwise.
   const base = nodes && nodes.length >= 9 ? nodes : generateNodes(nodeCount, 7);
@@ -264,12 +281,13 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
   const centers = clusterCenters();
   const edges = buildEdges(base, 0.21, maxEdges);
 
-  // Each node's offset inside its cluster (or hub) once the core opens.
-  const local = new Float32Array(nodeCount * 3);
-  for (let i = 0; i < nodeCount; i++) {
-    const s = groups[i] === -1 ? 0.45 : CLUSTER_RADIUS / RADIUS;
-    for (let a = 0; a < 3; a++) local[i * 3 + a] = base[i * 3 + a] * s;
-  }
+  // Shape 0 is the brain; 1.. are the career poses it morphs into.
+  const shapeList = [base, ...((shapes || []).filter((sh) => sh.length === base.length))];
+  const cur = new Float32Array(nodeCount * 3); // the blended shape this frame
+  const weights = [1, 0, 0, 0];
+  // How much each node shrinks inside its cluster (or hub) once the core opens.
+  const localScale = new Float32Array(nodeCount);
+  for (let i = 0; i < nodeCount; i++) localScale[i] = groups[i] === -1 ? 0.45 : CLUSTER_RADIUS / RADIUS;
 
   const baseColor = new Float32Array(nodeCount * 3);
   const sizes = new Float32Array(nodeCount);
@@ -370,8 +388,18 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
   function update(time, frame) {
     const dt = Math.min(0.1, Math.max(0, time - lastTime));
     lastTime = time;
-    // Swing gently around a three-quarter view so it always reads as a brain.
-    const angle = reducedMotion ? 0.45 : 0.45 + Math.sin(time * 0.16) * 0.75;
+    // Blend the shapes for this frame.
+    const m = frame.morph ?? { a: 0, b: 0, k: 0 };
+    const A = shapeList[m.a] ?? base, B = shapeList[m.b] ?? base;
+    for (let i = 0; i < nodeCount * 3; i++) cur[i] = A[i] + (B[i] - A[i]) * m.k;
+    weights.fill(0);
+    weights[Math.min(3, m.a)] += 1 - m.k;
+    weights[Math.min(3, m.b)] += m.k;
+    if (!(shapeList[m.a] && shapeList[m.b])) weights.fill(0).splice(0, 1, 1);
+    const brainW = weights[0];
+    // The brain swings around a three-quarter view; the poses mostly face you.
+    const swing = Math.sin(time * 0.16);
+    const angle = reducedMotion ? 0.45 * brainW : brainW * (0.45 + swing * 0.75) + (1 - brainW) * swing * 0.3;
     const ca = Math.cos(angle), sa = Math.sin(angle);
     const s = frame.spread;
 
@@ -383,14 +411,15 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     for (let i = 0; i < nodeCount; i++) {
       const j = i * 3;
       const g = groups[i];
-      // Closed: rotating sphere. Open: rotating mini-sphere around its centre.
-      const bx = base[j] * ca - base[j + 2] * sa, bz = base[j] * sa + base[j + 2] * ca;
-      const lx = local[j] * ca - local[j + 2] * sa, lz = local[j] * sa + local[j + 2] * ca;
-      const c = g === -1 ? [0, 0, 0] : centers[g];
-      pos[j] = bx + (c[0] + lx - bx) * s;
-      pos[j + 1] = base[j + 1] + (c[1] + local[j + 1] - base[j + 1]) * s;
-      pos[j + 2] = bz + (c[2] + lz - bz) * s;
-      const boost = (g === -1 ? 0.75 : 0.7 + focusLevel[g] * 0.6 - (frame.focus >= 0 && frame.focus !== g ? 0.3 : 0)) * (1 - (frame.glow ?? 0) * 0.45);
+      // Closed: the rotating shape. Open: a rotating mini-copy around its cluster centre.
+      const bx = cur[j] * ca - cur[j + 2] * sa, bz = cur[j] * sa + cur[j + 2] * ca;
+      const ls = localScale[i];
+      const c = g === -1 ? ORIGIN : centers[g];
+      pos[j] = bx + (c[0] + bx * ls - bx) * s;
+      pos[j + 1] = cur[j + 1] + (c[1] + cur[j + 1] * ls - cur[j + 1]) * s;
+      pos[j + 2] = bz + (c[2] + bz * ls - bz) * s;
+      // The career figures shine a little brighter than the brain.
+      const boost = (g === -1 ? 0.75 : 0.7 + focusLevel[g] * 0.6 - (frame.focus >= 0 && frame.focus !== g ? 0.3 : 0)) * (1 - (frame.glow ?? 0) * 0.45) * (1 + 0.4 * (1 - brainW));
       col[j] = baseColor[j] * boost;
       col[j + 1] = baseColor[j + 1] * boost;
       col[j + 2] = baseColor[j + 2] * boost;
@@ -411,16 +440,21 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     // The hologram turns with the closed brain and fades as it opens.
     if (shell) {
       shell.rotation.y = -angle; // the points turn the other way round the y axis
-      shell.material.uniforms.uOpacity.value = 0.55 * Math.max(0, 1 - s * 1.6);
-      shell.visible = s < 0.62;
+      const o = 0.55 * Math.max(0, 1 - s * 1.6) * brainW ** 2;
+      shell.material.uniforms.uOpacity.value = o;
+      shell.visible = o > 0.005;
     }
     // Depth dimming only makes sense while it is one closed brain.
-    points.material.uniforms.uDepthFade.value = lines.material.uniforms.uDepthFade.value = 1 - s;
+    points.material.uniforms.uDepthFade.value = lines.material.uniforms.uDepthFade.value = (1 - s) * (0.4 + 0.6 * brainW);
 
     for (let e = 0; e < edgeCount; e++) {
       const a = edges[e * 2], b = edges[e * 2 + 1];
       const same = groups[a] === groups[b];
-      const bright = (same ? 0.24 : 0.24 * (1 - s)) * (same && groups[a] >= 0 ? 1 + focusLevel[groups[a]] * 1.5 : 1);
+      // Links stretched by a morph fade out instead of streaking across.
+      const dx = pos[a * 3] - pos[b * 3], dy = pos[a * 3 + 1] - pos[b * 3 + 1], dz = pos[a * 3 + 2] - pos[b * 3 + 2];
+      const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const stretch = len < 0.3 ? 1 : len > 0.55 ? 0 : (0.55 - len) / 0.25;
+      const bright = stretch * (same ? 0.24 : 0.24 * (1 - s)) * (same && groups[a] >= 0 ? 1 + focusLevel[groups[a]] * 1.5 : 1);
       for (let q = 0; q < 3; q++) {
         edgePos[e * 6 + q] = pos[a * 3 + q];
         edgePos[e * 6 + 3 + q] = pos[b * 3 + q];
@@ -460,5 +494,5 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     for (const m of [points.material, pulsePoints.material, heart.material]) m.uniforms.uPixelRatio.value = pr;
   }
 
-  return { group, update, setPixelRatio, shake, shakeLevel };
+  return { group, update, setPixelRatio, shake, shakeLevel, shapeCount: shapeList.length, morphWeights: () => [...weights] };
 }

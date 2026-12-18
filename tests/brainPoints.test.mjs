@@ -87,3 +87,31 @@ test('Blender brain mesh: small enough for the web, indices valid, unit normals'
     assert.ok(l > 0.9 && l < 1.1, `normal length ${l}`);
   }
 });
+
+import { decodeShapes } from '../src/agentCore.js';
+
+const shapesFile = await readFile(new URL('../assets/shapes.bin', import.meta.url));
+const shapesBuf = shapesFile.buffer.slice(shapesFile.byteOffset, shapesFile.byteOffset + shapesFile.byteLength);
+
+test('decodeShapes: header then int16 triples per shape, prefix of each', () => {
+  const b = new ArrayBuffer(8 + 2 * 2 * 6);
+  const dv = new DataView(b);
+  dv.setUint32(0, 2, true); dv.setUint32(4, 2, true);
+  [8000, 0, 0, 0, 8000, 0, -8000, 0, 0, 0, 0, 8000].forEach((v, i) => dv.setInt16(8 + i * 2, v, true));
+  const s = decodeShapes(b, 1);
+  assert.equal(s.length, 2);
+  assert.deepEqual([...s[0]], [1, 0, 0]);
+  assert.deepEqual([...s[1]], [-1, 0, 0]);
+});
+
+test('career poses: three, one point per brain point, framed alike', () => {
+  const dv = new DataView(shapesBuf);
+  assert.equal(dv.getUint32(0, true), 3);
+  assert.equal(dv.getUint32(4, true), buf.byteLength / 6);
+  for (const s of decodeShapes(shapesBuf, 3200)) {
+    assert.equal(s.length, 3200 * 3);
+    assert.ok(s.every(Number.isFinite));
+    const h = extent(s, 1);
+    assert.ok(h > 4 && h < 4.75, `height ${h}`);
+  }
+});

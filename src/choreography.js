@@ -8,8 +8,8 @@ export const KEYFRAMES = [
   { id: 'hero',    cam: [0, 0.3, 8],     target: [0, -0.55, 0],   spread: 0,   focus: -1, glow: 0 },
   // Top view: the core opens into a network.
   { id: 'what',    cam: [-2.4, 12, 0.01], target: [-2.4, 0, 0],   spread: 1,   focus: -1, glow: 0 },
-  // Travel to the clusters — the "other peaks".
-  { id: 'work',    cam: [6, 1.5, 5],     target: [3.5, 0, 0], spread: 1,   focus: 0,  glow: 0 },
+  // Career: the points morph into a figure, one pose per role.
+  { id: 'work',    cam: [2.6, 0.5, 9.5], target: [2.6, -0.1, 0], spread: 0, focus: -1, glow: 0 },
   // Close-up on a single node.
   { id: 'how',     cam: [3.6, 0.4, 1.4], target: [3.5, 0, 0], spread: 1,   focus: 0,  glow: 1 },
   // Pull far back: small and calm.
@@ -17,6 +17,11 @@ export const KEYFRAMES = [
 ];
 
 const LAST = KEYFRAMES.length - 1;
+
+// Spread (how far the brain is split into clusters), by section position:
+// open for the top view, closed while the career poses show, open again for
+// the close-up, closed for contact.
+const SPREAD = [[0, 0], [1, 1], [1.85, 0], [2.7, 0], [3, 1], [4, 0]];
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : v === Infinity ? 1 : 0);
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -35,9 +40,56 @@ function localProgress(t, i) {
   return clamp01((t - start) / (end - start));
 }
 
+function spreadAt(pos) {
+  for (let i = 1; i < SPREAD.length; i++) {
+    const [p0, s0] = SPREAD[i - 1], [p1, s1] = SPREAD[i];
+    if (pos <= p1) return s0 + (s1 - s0) * smooth(clamp01((pos - p0) / (p1 - p0)));
+  }
+  return 0;
+}
+
+// Which shapes show: 0 brain, 1..3 the career poses (oldest role first).
+// Returns { a, b, k }: shape a blended toward shape b by k.
+// The work section is tall and its card stays pinned while the roles scroll
+// past: WORK_BAND is that pinned stretch, in section positions.
+export const WORK_BAND = [2.0, 2.65];
+const [WORK_START, WORK_END] = WORK_BAND;
+const MORPH = 0.3; // each pose morphs into the next over the last 30% of its third
+const MORPH_IN = 1.35; // the brain starts turning into the first pose here
+function morphAt(pos) {
+  if (pos <= 1 || pos >= 3) return { a: 0, b: 0, k: 0 };
+  if (pos < WORK_START) return { a: 0, b: 1, k: smooth(clamp01((pos - MORPH_IN) / (WORK_START - 0.1 - MORPH_IN))) };
+  if (pos > WORK_END) return { a: 3, b: 0, k: smooth((pos - WORK_END) / (3 - WORK_END)) };
+  const u = ((pos - WORK_START) / (WORK_END - WORK_START)) * 3; // 0..3
+  const i = Math.min(2, Math.floor(u));
+  const f = u - i;
+  if (i < 2 && f > 1 - MORPH) return { a: i + 1, b: i + 2, k: smooth((f - (1 - MORPH)) / MORPH) };
+  return { a: i + 1, b: i + 1, k: 0 };
+}
+
+// Camera timeline: [section position, keyframe index]. The camera reaches the
+// work view before the first pose shows and holds it through all three.
+const CAMERA = [[0, 0], [1, 1], [1.9, 2], [2.72, 2], [3, 3], [4, 4]];
+function cameraAt(pos) {
+  for (let i = 1; i < CAMERA.length; i++) {
+    const [p0, k0] = CAMERA[i - 1], [p1, k1] = CAMERA[i];
+    if (pos <= p1) {
+      const k = smooth(clamp01((pos - p0) / (p1 - p0)));
+      return { cam: mix(KEYFRAMES[k0].cam, KEYFRAMES[k1].cam, k), target: mix(KEYFRAMES[k0].target, KEYFRAMES[k1].target, k) };
+    }
+  }
+  return { cam: [...KEYFRAMES[LAST].cam], target: [...KEYFRAMES[LAST].target] };
+}
+
+function roleAt(pos) {
+  if (pos < WORK_START || pos > WORK_END) return -1;
+  return Math.min(2, Math.floor(((pos - WORK_START) / (WORK_END - WORK_START)) * 3));
+}
+
 function keyframeFrame(i, t) {
   const k = KEYFRAMES[i];
-  return { cam: [...k.cam], target: [...k.target], spread: k.spread, glow: k.glow, focus: k.focus, section: i, local: localProgress(t, i) };
+  const pos = t * LAST;
+  return { cam: [...k.cam], target: [...k.target], spread: spreadAt(pos), glow: k.glow, focus: k.focus, section: i, local: localProgress(t, i), morph: morphAt(pos), role: roleAt(pos) };
 }
 
 export function frameAt(t) {
@@ -51,17 +103,24 @@ export function frameAt(t) {
   const b = KEYFRAMES[i + 1];
   const section = Math.round(pos);
   return {
-    cam: mix(a.cam, b.cam, k),
-    target: mix(a.target, b.target, k),
-    spread: a.spread + (b.spread - a.spread) * k,
+    ...cameraAt(pos),
+    spread: spreadAt(pos),
     glow: a.glow + (b.glow - a.glow) * k,
     focus: KEYFRAMES[section].focus,
     section,
     local: localProgress(t, section),
+    morph: morphAt(pos),
+    role: roleAt(pos),
   };
 }
 
 export function snapFrame(t) {
   t = clamp01(t);
-  return keyframeFrame(Math.round(t * LAST), t);
+  const i = Math.round(t * LAST);
+  const f = keyframeFrame(i, t);
+  // Hold the stop's own values; in the work section, hold the current role's pose.
+  f.spread = spreadAt(i);
+  f.role = roleAt(t * LAST);
+  f.morph = f.role >= 0 ? { a: f.role + 1, b: f.role + 1, k: 0 } : { a: 0, b: 0, k: 0 };
+  return f;
 }

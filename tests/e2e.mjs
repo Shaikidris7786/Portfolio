@@ -223,6 +223,34 @@ await check('uses the Blender brain; falls back to the generated one if it canno
   await ctx.close();
 });
 
+await check('work section: brain morphs into one career pose per role', async () => {
+  const { ctx, page, errors } = await open();
+  assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 4, 'brain + 3 poses loaded');
+  const goto = (pos) => page.evaluate(async (pos) => {
+    const tops = ['hero', 'what', 'work', 'how', 'contact'].map((id) => document.getElementById(id).offsetTop);
+    const i = Math.floor(pos), f = pos - i;
+    scrollTo(0, tops[i] + (tops[i + 1] - tops[i]) * f);
+  }, pos);
+  const [W0, W1] = await page.evaluate(async () => (await import('/src/choreography.js')).WORK_BAND);
+  for (const role of [0, 1, 2]) {
+    const pos = W0 + ((role + 0.5) * (W1 - W0)) / 3;
+    await goto(pos);
+    await page.waitForTimeout(900);
+    const st = await page.evaluate(() => window.__portfolio.core.morphWeights());
+    assert.ok(st[role + 1] > 0.99, `pos ${pos}: weights ${st}`);
+    const active = await page.evaluate(() => [...document.querySelectorAll('.role')].findIndex((r) => r.classList.contains('is-active')));
+    assert.equal(active, role, `pos ${pos}: active card ${active}`);
+    const card = await page.locator('#work .card').boundingBox();
+    assert.ok(card.y >= 0 && card.y + card.height <= 800, `pos ${pos}: work card off screen (${card.y}, ${card.height})`);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/pose-${role + 1}.png` });
+  }
+  await goto(0);
+  await page.waitForTimeout(900);
+  assert.ok((await page.evaluate(() => window.__portfolio.core.morphWeights()))[0] > 0.99, 'brain again at the top');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');

@@ -1,12 +1,9 @@
 // Wires scroll position to the 3D agent core and reveals the page's content.
 import { KEYFRAMES, scrollProgress, frameAt, snapFrame } from './choreography.js';
-import { clusterCenters } from './agentCore.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sections = KEYFRAMES.map((k) => document.getElementById(k.id));
 const LAST = sections.length - 1;
-const WORK = KEYFRAMES.findIndex((k) => k.id === 'work');
-const WORK_ORDER = [1, 2, 0]; // cluster per role, oldest first; ends on 0, which the close-up visits
 const roles = [...document.querySelectorAll('.role')];
 const dots = [...document.querySelectorAll('.dots a')];
 
@@ -26,21 +23,21 @@ function progress() {
 
 function currentFrame() {
   const t = progress();
-  const f = reducedMotion ? snapFrame(t) : frameAt(t);
-  if (f.section === WORK) f.focus = WORK_ORDER[Math.min(2, Math.floor(f.local * 3))];
-  return f;
+  return reducedMotion ? snapFrame(t) : frameAt(t);
 }
 
 // ---------- Page state (works with or without WebGL) ----------
 let lastSection = '';
 function syncPage(f) {
-  const id = KEYFRAMES[f.section].id;
+  // The section under the middle of the screen (the work section is tall).
+  const mid = scrollY + innerHeight / 2;
+  const id = (sections.findLast((sec) => sec.offsetTop <= mid) ?? sections[0]).id;
   if (id !== lastSection) {
     lastSection = id;
     document.body.dataset.section = id;
     dots.forEach((d) => d.classList.toggle('is-active', d.dataset.for === id));
   }
-  roles.forEach((r) => r.classList.toggle('is-active', f.section === WORK && Number(r.dataset.cluster) === f.focus));
+  roles.forEach((r, i) => r.classList.toggle('is-active', f.role === i));
 }
 
 const io = new IntersectionObserver((entries) => {
@@ -54,7 +51,7 @@ document.getElementById('year').textContent = new Date().getFullYear();
 async function start3D() {
   const canvas = document.getElementById('scene');
   const THREE = await import('../vendor/three.min.js');
-  const { createAgentCore, decodePoints, decodeMesh } = await import('./agentCore.js');
+  const { createAgentCore, decodePoints, decodeMesh, decodeShapes } = await import('./agentCore.js');
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: innerWidth >= 768, alpha: true, powerPreference: 'high-performance' });
   const pixelRatio = () => Math.min(devicePixelRatio || 1, 2);
@@ -73,15 +70,15 @@ async function start3D() {
       return res.ok ? decode(await res.arrayBuffer()) : null;
     } catch { return null; }
   };
-  const [nodes, mesh] = await Promise.all([
+  const [nodes, mesh, shapes] = await Promise.all([
     load('brain-points.bin', (b) => decodePoints(b, nodeCount)),
     load('brain-mesh.bin', decodeMesh),
+    load('shapes.bin', (b) => decodeShapes(b, nodeCount)), // career poses, see tools/shapes.py
   ]);
   const brainSource = nodes ? 'blender' : 'generated';
-  const core = createAgentCore(THREE, { nodeCount, maxEdges: small ? 2000 : 5000, reducedMotion, pixelRatio: pixelRatio(), nodes, mesh });
+  const core = createAgentCore(THREE, { nodeCount, maxEdges: small ? 2000 : 5000, reducedMotion, pixelRatio: pixelRatio(), nodes, mesh, shapes: nodes ? shapes : null });
   scene.add(core.group);
 
-  const centers = clusterCenters();
   const mouse = { x: 0, y: 0 };
   if (!reducedMotion) {
     addEventListener('pointermove', (e) => {
@@ -116,20 +113,20 @@ async function start3D() {
   function desired(f) {
     wantCam.fromArray(f.cam);
     wantTarget.fromArray(f.target);
-    // In the work section, travel to each role's cluster: another "peak".
-    if (f.section === WORK && !reducedMotion) {
-      const d = Math.abs(progress() * LAST - WORK);
-      const w = Math.min(1, Math.max(0, (0.5 - d) * 6));
-      const shift = new THREE.Vector3().fromArray(centers[f.focus]).sub(new THREE.Vector3().fromArray(centers[0])).multiplyScalar(w);
-      wantCam.add(shift);
-      wantTarget.add(shift);
-    }
     // The "what" stop is framed off-centre to clear a side card on wide
     // screens; on portrait phones the card is below, so re-centre it.
     if (isPortraitPhone()) {
-      const w = Math.max(0, 1 - Math.abs(progress() * LAST - 1));
+      const pos = progress() * LAST;
+      const w = Math.max(0, 1 - Math.abs(pos - 1));
       wantCam.x += 2.4 * w;
       wantTarget.x += 2.4 * w;
+      // Career poses: centre the figure, raise it above the pinned card, pull back.
+      const p = Math.min(1, Math.max(0, Math.min((pos - 1.5) / 0.4, (3 - pos) / 0.28)));
+      wantCam.x -= 2.6 * p;
+      wantTarget.x -= 2.6 * p;
+      wantCam.y -= 2.4 * p;
+      wantTarget.y -= 2.4 * p;
+      wantCam.sub(wantTarget).multiplyScalar(1 + 0.55 * p).add(wantTarget);
     }
     // Narrow screens: back the camera off so the core still fits.
     // Short landscape phones: shrink the scene so text below it stays clear.
@@ -167,7 +164,7 @@ async function start3D() {
   });
   addEventListener('keydown', (e) => { if (e.key === 's' && !e.metaKey && !e.ctrlKey) core.shake(); });
 
-  window.__portfolio = { camera, renderer, core, nodeCount, brainSource, progress, frame: currentFrame };
+  window.__portfolio = { camera, renderer, core, nodeCount, brainSource, shapeCount: core.shapeCount, progress, frame: currentFrame };
 }
 
 function fallback(err) {

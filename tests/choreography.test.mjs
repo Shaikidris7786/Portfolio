@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEYFRAMES, scrollProgress, frameAt, snapFrame } from '../src/choreography.js';
+import { KEYFRAMES, scrollProgress, frameAt, snapFrame, WORK_BAND } from '../src/choreography.js';
 
 const finite = (f) => [...f.cam, ...f.target, f.spread].every(Number.isFinite);
 
@@ -48,4 +48,79 @@ test('glow wakes only for the close-up section', () => {
   assert.equal(frameAt(0).glow, 0);
   assert.ok(frameAt(0.7).glow > 0 && frameAt(0.7).glow < 1);
   assert.equal(snapFrame(0.8).glow, 1);
+});
+
+// ---- Morph: brain (0) → career poses 1, 2, 3 in the work section → brain.
+const at = (pos) => frameAt(pos / (KEYFRAMES.length - 1));
+const weights = (m) => { const w = [0, 0, 0, 0]; w[m.a] += 1 - m.k; w[m.b] += m.k; return w; };
+
+test('brain everywhere outside the work section', () => {
+  for (const pos of [0, 0.5, 1, 3, 3.5, 4]) assert.deepEqual(weights(at(pos).morph), [1, 0, 0, 0], `pos ${pos}`);
+});
+
+// Mid-point of each role's third of the work band (where the work card is pinned).
+const [W0, W1] = WORK_BAND;
+const mid = (r) => W0 + ((r + 0.5) * (W1 - W0)) / 3;
+
+test('work band sits where the work card is pinned', () => {
+  assert.ok(W0 >= 1.9 && W0 <= 2.05 && W1 > 2.5 && W1 < 2.8, `band ${WORK_BAND}`);
+});
+
+test('each role holds its own pose mid-third', () => {
+  for (const r of [0, 1, 2]) {
+    const w = [0, 0, 0, 0]; w[r + 1] = 1;
+    assert.deepEqual(weights(at(mid(r)).morph), w, `role ${r}`);
+    assert.equal(at(mid(r)).role, r);
+  }
+  assert.equal(at(0.5).role, -1);
+  assert.equal(at(3.2).role, -1);
+});
+
+test('morph and spread never jump as you scroll', () => {
+  let prev = weights(frameAt(0).morph), prevS = frameAt(0).spread;
+  for (let i = 1; i <= 4000; i++) {
+    const f = frameAt(i / 4000), w = weights(f.morph);
+    const d = w.reduce((s, v, j) => s + Math.abs(v - prev[j]), 0);
+    assert.ok(d < 0.05, `morph jump ${d} at t=${i / 4000}`);
+    assert.ok(Math.abs(f.spread - prevS) < 0.03, `spread jump at t=${i / 4000}`);
+    prev = w; prevS = f.spread;
+  }
+});
+
+test('poses are whole (not split into clusters) while they show', () => {
+  for (const r of [0, 1, 2]) assert.equal(at(mid(r)).spread, 0, `role ${r}`);
+  assert.equal(at(1).spread, 1);
+  assert.equal(at(3).spread, 1);
+});
+
+test('reduced motion snaps to the pose for the role', () => {
+  const f = snapFrame(mid(1) / 4);
+  assert.deepEqual(weights(f.morph), [0, 0, 1, 0]);
+  assert.equal(f.spread, 0);
+});
+
+test('reduced motion: snapped frames hold keyframe spread, and the role pose in work', () => {
+  assert.equal(snapFrame(0.3).spread, 1);       // top view, fully open
+  assert.equal(snapFrame(0.7).spread, 1);       // close-up
+  assert.deepEqual(weights(snapFrame(0.7).morph), [1, 0, 0, 0]);
+  assert.deepEqual(weights(snapFrame(mid(0) / 4).morph), [0, 1, 0, 0]); // first role
+  assert.equal(snapFrame(mid(0) / 4).role, 0);
+});
+
+test('camera holds the work view for all three poses', () => {
+  const work = KEYFRAMES.find((k) => k.id === 'work');
+  for (const pos of [W0, mid(0), mid(1), mid(2), W1]) {
+    assert.deepEqual(at(pos).cam, work.cam, `cam at pos ${pos}`);
+    assert.deepEqual(at(pos).target, work.target, `target at pos ${pos}`);
+  }
+});
+
+test('camera never jumps', () => {
+  let prev = frameAt(0).cam;
+  for (let i = 1; i <= 4000; i++) {
+    const c = frameAt(i / 4000).cam;
+    const d = Math.hypot(c[0] - prev[0], c[1] - prev[1], c[2] - prev[2]);
+    assert.ok(d < 0.15, `camera jump ${d} at t=${i / 4000}`);
+    prev = c;
+  }
 });

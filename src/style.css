@@ -224,6 +224,11 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
   80% { transform: rotate(3deg) translateX(1px); }
 }
 
+/* The work section is tall; its card stays pinned while the figure morphs
+   through one pose per role (WORK_BAND in choreography.js). */
+#work { min-height: 280vh; align-items: flex-start; }
+#work .card { position: sticky; top: 12vh; }
+
 /* ---------- Section dots ---------- */
 .dots {
   position: fixed;
@@ -254,6 +259,9 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
 /* Scene renders in the upper part (see layoutView in main.js); compact
    cards sit at the bottom so the 3D stays visible above them. */
 @media (max-width: 767px) and (orientation: portrait) {
+  #work { align-items: flex-end; }
+  #work .card { top: auto; bottom: 5svh; }
+  .roles li:not(.is-active) > span:not(.when), #work .lead { display: none; } /* keep the pinned card short */
   .panel { align-items: flex-end; padding: 0 4vw 5svh; }
   .panel--left, .panel--right { justify-content: center; }
   .panel--hero { padding-bottom: 7svh; }
@@ -289,6 +297,7 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
 
 /* ---------- Phones: landscape (short screens) ---------- */
 @media (orientation: landscape) and (max-height: 500px) {
+  #work .card { position: static; } /* taller than the screen: let it scroll */
   .panel { padding: 5svh 5vw; }
   .card { width: min(56vw, 480px); padding: 1rem 1.2rem; }
   .eyebrow { font-size: 0.66rem; margin-bottom: 0.4rem; }
