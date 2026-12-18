@@ -2,15 +2,45 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateNodes, buildEdges, clusterCenters } from '../src/agentCore.js';
 
-test('generateNodes is deterministic, finite, on a shell', () => {
-  const a = generateNodes(500, 1);
-  const b = generateNodes(500, 1);
-  assert.equal(a.length, 1500);
-  assert.deepEqual(a, b);
-  for (let i = 0; i < 500; i++) {
-    const r = Math.hypot(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
-    assert.ok(Number.isFinite(r) && r >= 1.8 && r <= 2.6, `r=${r}`);
+const extent = (n, axis) => {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = axis; i < n.length; i += 3) { lo = Math.min(lo, n[i]); hi = Math.max(hi, n[i]); }
+  return hi - lo;
+};
+
+test('generateNodes is deterministic and finite', () => {
+  const a = generateNodes(1500, 1);
+  assert.equal(a.length, 4500);
+  assert.deepEqual(a, generateNodes(1500, 1));
+  assert.ok(a.every(Number.isFinite));
+});
+
+test('nodes form a brain: longer front-to-back than tall, sized like the old core', () => {
+  const n = generateNodes(2000, 7);
+  const len = extent(n, 0), h = extent(n, 1), w = extent(n, 2);
+  assert.ok(len > h * 1.25, `length ${len} height ${h}`);
+  assert.ok(len > 4 && len < 6, `length ${len}`);
+  assert.ok(w > 3 && w < 4.6, `width ${w}`);
+});
+
+test('two hemispheres split by a gap along the top', () => {
+  const n = generateNodes(2000, 7);
+  let top = 0, inGap = 0, left = 0, right = 0;
+  for (let i = 0; i < n.length; i += 3) {
+    if (n[i + 1] < 0.6) continue;
+    top++;
+    if (Math.abs(n[i + 2]) < 0.08) inGap++;
+    n[i + 2] < 0 ? left++ : right++;
   }
+  assert.ok(inGap / top < 0.02, `${inGap}/${top} top nodes in the gap`);
+  assert.ok(Math.min(left, right) / Math.max(left, right) > 0.8, `left ${left} right ${right}`);
+});
+
+test('a cerebellum hangs low at the back', () => {
+  const n = generateNodes(2000, 7);
+  let backLow = 0;
+  for (let i = 0; i < n.length; i += 3) if (n[i] < -1.4 && n[i + 1] < -0.7) backLow++;
+  assert.ok(backLow > 2000 * 0.05, `back-low nodes ${backLow}`);
 });
 
 test('buildEdges connects only near nodes and respects the cap', () => {
@@ -34,8 +64,8 @@ test('three cluster centres, first matches the work/how camera target', () => {
 });
 
 test('capped edges are spread over the whole sphere, not just the top', () => {
-  const nodes = generateNodes(900, 7);
-  const e = buildEdges(nodes, 0.55, 1400);
+  const nodes = generateNodes(2000, 7);
+  const e = buildEdges(nodes, 0.34, 2600);
   let top = 0, bottom = 0;
   for (let i = 0; i < e.length; i += 2) (nodes[e[i] * 3 + 1] > 0 ? top++ : bottom++);
   assert.ok(bottom > top * 0.6, `top ${top} bottom ${bottom}`);

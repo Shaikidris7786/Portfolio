@@ -97,7 +97,7 @@ await check('phone: no horizontal overflow, lighter scene', async () => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/phone-${id}.png` });
   }
   const nodes = await page.evaluate(() => window.__portfolio.nodeCount);
-  assert.ok(nodes <= 400, `nodeCount ${nodes}`);
+  assert.ok(nodes <= 1500, `nodeCount ${nodes}`);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -177,6 +177,30 @@ await check('landscape phone: cards leave room for the scene', async () => {
     const sw = await page.evaluate(() => document.documentElement.scrollWidth);
     assert.ok(sw <= vw, `scrollWidth ${sw}`);
   }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('contact: real email and LinkedIn, shake headline', async () => {
+  const { ctx, page } = await open();
+  await scrollTo(page, 'contact');
+  const text = await page.locator('#contact').innerText();
+  assert.match(text, /shake/i);
+  assert.match(text, /skidris7786@gmail\.com/, 'email shown as text too');
+  assert.equal(await page.locator('#contact a[href="mailto:skidris7786@gmail.com"]').count(), 1);
+  assert.equal(await page.locator('#contact a[href="https://www.linkedin.com/in/shaikidris03"]').count(), 1);
+  await ctx.close();
+});
+
+await check('tap the brain to shake it', async () => {
+  const { ctx, page, errors } = await open();
+  assert.equal(await page.evaluate(() => window.__portfolio.core.shakeLevel()), 0);
+  await page.mouse.click(640, 300);
+  await page.waitForTimeout(100);
+  const lvl = await page.evaluate(() => window.__portfolio.core.shakeLevel());
+  assert.ok(lvl > 0, `shake level ${lvl}`);
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => window.__portfolio.core.shakeLevel()), 0, 'shake settles');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

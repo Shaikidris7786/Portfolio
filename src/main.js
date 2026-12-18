@@ -65,8 +65,8 @@ async function start3D() {
   const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 100);
 
   const small = innerWidth < 768;
-  const nodeCount = small ? 350 : 900;
-  const core = createAgentCore(THREE, { nodeCount, maxEdges: small ? 500 : 1400, reducedMotion, pixelRatio: pixelRatio() });
+  const nodeCount = small ? 1400 : 3200;
+  const core = createAgentCore(THREE, { nodeCount, maxEdges: small ? 2000 : 5000, reducedMotion, pixelRatio: pixelRatio() });
   scene.add(core.group);
 
   const centers = clusterCenters();
@@ -121,7 +121,7 @@ async function start3D() {
     }
     // Narrow screens: back the camera off so the core still fits.
     // Short landscape phones: shrink the scene so text below it stays clear.
-    const fit = Math.max(1, 0.75 / camera.aspect, innerHeight < 500 ? 1.45 : 1);
+    const fit = Math.max(1, 0.95 / camera.aspect, innerHeight < 500 ? 1.45 : 1);
     if (fit > 1) wantCam.sub(wantTarget).multiplyScalar(fit).add(wantTarget);
   }
 
@@ -148,7 +148,14 @@ async function start3D() {
   }
   requestAnimationFrame(tick);
 
-  window.__portfolio = { camera, renderer, nodeCount, progress, frame: currentFrame };
+  // Tap or click the intro or contact screen (not a link or card) to shake it.
+  addEventListener('click', (e) => {
+    if (e.target.closest('a, .card, button')) return;
+    if (['hero', 'contact'].includes(document.body.dataset.section)) core.shake();
+  });
+  addEventListener('keydown', (e) => { if (e.key === 's' && !e.metaKey && !e.ctrlKey) core.shake(); });
+
+  window.__portfolio = { camera, renderer, core, nodeCount, progress, frame: currentFrame };
 }
 
 function fallback(err) {

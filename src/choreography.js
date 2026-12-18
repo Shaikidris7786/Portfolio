@@ -5,7 +5,7 @@
 
 export const KEYFRAMES = [
   // Front view: the whole core, name behind it.
-  { id: 'hero',    cam: [0, 0, 10.5],    target: [0, 0, 0],   spread: 0,   focus: -1, glow: 0 },
+  { id: 'hero',    cam: [0, 0.6, 8],     target: [0, -0.15, 0],   spread: 0,   focus: -1, glow: 0 },
   // Top view: the core opens into a network.
   { id: 'what',    cam: [-2.4, 12, 0.01], target: [-2.4, 0, 0],   spread: 1,   focus: -1, glow: 0 },
   // Travel to the clusters — the "other peaks".
@@ -13,7 +13,7 @@ export const KEYFRAMES = [
   // Close-up on a single node.
   { id: 'how',     cam: [3.6, 0.4, 1.4], target: [3.5, 0, 0], spread: 1,   focus: 0,  glow: 1 },
   // Pull far back: small and calm.
-  { id: 'contact', cam: [0, 2, 24],      target: [0, -3.2, 0],   spread: 0,   focus: -1, glow: 0 },
+  { id: 'contact', cam: [0, 2, 24],      target: [0, -6, 0],   spread: 0,   focus: -1, glow: 0 },
 ];
 
 const LAST = KEYFRAMES.length - 1;

@@ -22,18 +22,74 @@ function mulberry32(seed) {
   };
 }
 
+// Brain-shaped point cloud. Axes: x front(+)/back(-), y up, z left/right.
+// Cerebrum (two hemispheres with a gap between them, folds traced by
+// concentrating points along curvy contour lines), cerebellum, brain stem.
+const FOLD_DIRS = [[0.8, 0.5, 0.3], [-0.3, 0.9, 0.4], [0.2, -0.3, 0.95], [0.6, -0.7, 0.4], [-0.9, 0.1, 0.45]]
+  .map((d) => { const l = Math.hypot(...d); return d.map((v) => v / l); });
+const FOLD_K = [7.3, 8.9, 6.1, 10.4, 9.2];
+
+function fold(u) {
+  let n = 0;
+  for (let i = 0; i < FOLD_DIRS.length; i++) {
+    const d = FOLD_DIRS[i];
+    n += Math.sin(FOLD_K[i] * (u[0] * d[0] + u[1] * d[1] + u[2] * d[2]) + i * 1.7);
+  }
+  return n / FOLD_DIRS.length; // roughly -1..1; its zero lines read as sulci
+}
+
+function randomDir(rand) {
+  const z = rand() * 2 - 1, t = rand() * Math.PI * 2, r = Math.sqrt(1 - z * z);
+  return [Math.cos(t) * r, z, Math.sin(t) * r];
+}
+
+function cerebrumPoint(rand) {
+  for (;;) {
+    const u = randomDir(rand);
+    const f = fold(u);
+    // Keep most points near the fold lines so the folds read as structure.
+    const ridge = 1 - Math.min(1, Math.abs(f) * 6);
+    if (rand() > 0.07 + 0.93 * ridge ** 3) continue;
+    const side = u[2] < 0 ? -1 : 1;
+    const r = 1 + 0.06 * Math.cos(f * Math.PI);
+    let x = u[0] * 2.45 * r;
+    let y = u[1] * 1.7 * r;
+    let z = u[2] * 1.75 * r;
+    if (y < 0) y *= 0.62; // flatter underside
+    // Temporal lobes bulge down along the sides, toward the front.
+    y -= 0.38 * Math.exp(-(((x - 0.6) / 0.9) ** 2)) * Math.abs(u[2]) * (u[1] < 0.2 ? 1 : 0);
+    // Frontal lobe a little taller than the back.
+    y += 0.12 * x / 2.45 * Math.max(0, u[1]);
+    // Longitudinal fissure: separate the hemispheres.
+    z = side * (0.14 + Math.abs(z) * 0.95);
+    return [x, y + 0.25, z];
+  }
+}
+
+function cerebellumPoint(rand) {
+  for (;;) {
+    const u = randomDir(rand);
+    const y = -1.2 + u[1] * 0.48;
+    // Fine horizontal striations.
+    if (rand() > 0.3 + 0.7 * Math.abs(Math.sin(y * 16))) continue;
+    return [-1.75 + u[0] * 0.72, y, u[2] * 1.15];
+  }
+}
+
+function stemPoint(rand) {
+  const t = rand(), a = rand() * Math.PI * 2, r = 0.26 * (1 - t * 0.25);
+  return [-0.85 - t * 0.3 + Math.cos(a) * r, -0.55 - t * 1.05, Math.sin(a) * r];
+}
+
 export function generateNodes(count, seed) {
   const rand = mulberry32(seed);
   const out = new Float32Array(count * 3);
-  const golden = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < count; i++) {
-    const y = 1 - (2 * (i + 0.5)) / count;
-    const ring = Math.sqrt(1 - y * y);
-    const theta = golden * i;
-    const r = RADIUS * (1 + (rand() - 0.5) * 0.3);
-    out[i * 3] = Math.cos(theta) * ring * r;
-    out[i * 3 + 1] = y * r;
-    out[i * 3 + 2] = Math.sin(theta) * ring * r;
+    const pick = rand();
+    const p = pick < 0.86 ? cerebrumPoint(rand) : pick < 0.97 ? cerebellumPoint(rand) : stemPoint(rand);
+    out[i * 3] = p[0];
+    out[i * 3 + 1] = p[1];
+    out[i * 3 + 2] = p[2];
   }
   return out;
 }
@@ -143,12 +199,12 @@ function glowMaterial(THREE, pixelRatio, maxSize = 22) {
   });
 }
 
-export function createAgentCore(THREE, { nodeCount = 900, maxEdges = 1400, reducedMotion = false, pixelRatio = 1 } = {}) {
+export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, reducedMotion = false, pixelRatio = 1 } = {}) {
   const rand = mulberry32(42);
   const base = generateNodes(nodeCount, 7);
   const groups = assignGroups(base, rand);
   const centers = clusterCenters();
-  const edges = buildEdges(base, 0.55, maxEdges);
+  const edges = buildEdges(base, 0.26, maxEdges);
 
   // Each node's offset inside its cluster (or hub) once the core opens.
   const local = new Float32Array(nodeCount * 3);
@@ -160,9 +216,11 @@ export function createAgentCore(THREE, { nodeCount = 900, maxEdges = 1400, reduc
   const baseColor = new Float32Array(nodeCount * 3);
   const sizes = new Float32Array(nodeCount);
   for (let i = 0; i < nodeCount; i++) {
-    const k = (base[i * 3 + 1] / RADIUS + 1) / 2;
-    for (let a = 0; a < 3; a++) baseColor[i * 3 + a] = CYAN[a] * (1 - k) + VIOLET[a] * k;
-    sizes[i] = 2 + rand() * 3;
+    // Left hemisphere leans cyan, right leans violet; lower parts darker.
+    const k = Math.min(1, Math.max(0, 0.5 + base[i * 3 + 2] / 3.2 + base[i * 3 + 1] / 8));
+    const dim = 0.75 + 0.25 * Math.min(1, Math.max(0, (base[i * 3 + 1] + 1.5) / 3));
+    for (let a = 0; a < 3; a++) baseColor[i * 3 + a] = (CYAN[a] * (1 - k) + VIOLET[a] * k) * dim;
+    sizes[i] = 0.9 + rand() * 1.3;
   }
 
   const group = new THREE.Group();
@@ -219,10 +277,27 @@ export function createAgentCore(THREE, { nodeCount = 900, maxEdges = 1400, reduc
   const focusLevel = [0, 0, 0];
   let lastTime = 0;
 
+  // Shake: a tap scatters every node along its own random direction, then
+  // it settles back. Off under reduced motion.
+  const SHAKE_SECONDS = 1.1;
+  let shakeAt = -1;
+  const jitter = new Float32Array(nodeCount * 4);
+  for (let i = 0; i < nodeCount; i++) {
+    const d = randomDir(rand);
+    jitter[i * 4] = d[0]; jitter[i * 4 + 1] = d[1]; jitter[i * 4 + 2] = d[2]; jitter[i * 4 + 3] = rand() * Math.PI * 2;
+  }
+  function shake() { if (!reducedMotion) shakeAt = lastTime; }
+  function shakeLevel() {
+    if (shakeAt < 0) return 0;
+    const e = lastTime - shakeAt;
+    return e < SHAKE_SECONDS ? 1 - e / SHAKE_SECONDS : 0;
+  }
+
   function update(time, frame) {
     const dt = Math.min(0.1, Math.max(0, time - lastTime));
     lastTime = time;
-    const angle = reducedMotion ? 0.6 : time * 0.12;
+    // Swing gently around a three-quarter view so it always reads as a brain.
+    const angle = reducedMotion ? 0.45 : 0.45 + Math.sin(time * 0.16) * 0.75;
     const ca = Math.cos(angle), sa = Math.sin(angle);
     const s = frame.spread;
 
@@ -246,13 +321,24 @@ export function createAgentCore(THREE, { nodeCount = 900, maxEdges = 1400, reduc
       col[j + 1] = baseColor[j + 1] * boost;
       col[j + 2] = baseColor[j + 2] * boost;
     }
+    const lvl = shakeLevel();
+    if (lvl > 0) {
+      const amp = 0.45 * lvl * lvl;
+      for (let i = 0; i < nodeCount; i++) {
+        const w = amp * Math.sin(time * 34 + jitter[i * 4 + 3]);
+        pos[i * 3] += jitter[i * 4] * w;
+        pos[i * 3 + 1] += jitter[i * 4 + 1] * w;
+        pos[i * 3 + 2] += jitter[i * 4 + 2] * w;
+      }
+    }
+    group.position.set(Math.sin(time * 47) * 0.12 * lvl, Math.sin(time * 39 + 1) * 0.08 * lvl, 0);
     nodeGeo.attributes.position.needsUpdate = true;
     nodeGeo.attributes.aColor.needsUpdate = true;
 
     for (let e = 0; e < edgeCount; e++) {
       const a = edges[e * 2], b = edges[e * 2 + 1];
       const same = groups[a] === groups[b];
-      const bright = (same ? 0.22 : 0.22 * (1 - s)) * (same && groups[a] >= 0 ? 1 + focusLevel[groups[a]] * 1.5 : 1);
+      const bright = (same ? 0.24 : 0.24 * (1 - s)) * (same && groups[a] >= 0 ? 1 + focusLevel[groups[a]] * 1.5 : 1);
       for (let q = 0; q < 3; q++) {
         edgePos[e * 6 + q] = pos[a * 3 + q];
         edgePos[e * 6 + 3 + q] = pos[b * 3 + q];
@@ -292,5 +378,5 @@ export function createAgentCore(THREE, { nodeCount = 900, maxEdges = 1400, reduc
     for (const m of [points.material, pulsePoints.material, heart.material]) m.uniforms.uPixelRatio.value = pr;
   }
 
-  return { group, update, setPixelRatio };
+  return { group, update, setPixelRatio, shake, shakeLevel };
 }

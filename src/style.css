@@ -41,7 +41,7 @@ body {
   line-height: 0.86;
   letter-spacing: -0.04em;
   color: transparent;
-  background: linear-gradient(180deg, rgba(233, 236, 245, 0.34), rgba(233, 236, 245, 0.08));
+  background: linear-gradient(180deg, rgba(233, 236, 245, 0.22), rgba(233, 236, 245, 0.05));
   -webkit-background-clip: text;
   background-clip: text;
   z-index: 0;
@@ -211,8 +211,18 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
 }
 .links a:hover, .links a:focus-visible { border-color: var(--cyan); background: rgba(77, 226, 255, 0.08); outline: none; }
 .fine { color: var(--muted); font-size: 0.8rem; }
-/* Contact links still waiting for a real URL stay hidden until filled in. */
-.links a[data-todo] { display: none; }
+.addr { color: var(--muted); font-size: 0.9rem; margin: 0 0 0.6rem; user-select: all; }
+.shake { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  .big:hover .shake, .shake:hover { animation: wiggle 0.5s ease-in-out 2; }
+}
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-6deg) translateX(-3px); }
+  40% { transform: rotate(5deg) translateX(3px); }
+  60% { transform: rotate(-4deg) translateX(-2px); }
+  80% { transform: rotate(3deg) translateX(1px); }
+}
 
 /* ---------- Section dots ---------- */
 .dots {
