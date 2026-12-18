@@ -145,6 +145,42 @@ await check('no dead contact links are shown', async () => {
   await ctx.close();
 });
 
+const { devices } = require('playwright');
+
+await check('portrait phone: scene sits above compact cards, dots hidden', async () => {
+  const { ctx, page, errors } = await open({ ...devices['iPhone 13'] });
+  const vh = await page.evaluate(() => innerHeight);
+  assert.ok(await page.evaluate(() => (window.__portfolio.camera.view?.offsetY ?? 0) > 0), 'scene not lifted above the cards');
+  assert.equal(await page.locator('.dots').isVisible(), false, 'dots visible on phone');
+  for (const [id, max] of [['what', 0.8], ['work', 0.9], ['how', 0.7]]) {
+    await scrollTo(page, id);
+    const h = await page.locator(`#${id} .card`).evaluate((el) => el.getBoundingClientRect().height);
+    assert.ok(h <= vh * max, `${id} card ${Math.round(h)}px > ${max} of ${vh}px`);
+  }
+  await scrollTo(page, 'hero');
+  const [tag, name] = await page.evaluate(() => [
+    document.querySelector('.tagline').getBoundingClientRect().top,
+    document.querySelector('.backdrop-name').getBoundingClientRect(),
+  ]);
+  assert.ok(tag > vh * 0.62, `tagline top ${tag} overlaps the sphere area`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('landscape phone: cards leave room for the scene', async () => {
+  const { ctx, page, errors } = await open({ ...devices['iPhone 13 landscape'] });
+  const vw = await page.evaluate(() => innerWidth);
+  for (const id of ['what', 'work', 'how']) {
+    await scrollTo(page, id);
+    const w = await page.locator(`#${id} .card`).evaluate((el) => el.getBoundingClientRect().width);
+    assert.ok(w <= vw * 0.62, `${id} card ${Math.round(w)}px of ${vw}px`);
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(sw <= vw, `scrollWidth ${sw}`);
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');

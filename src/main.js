@@ -56,7 +56,7 @@ async function start3D() {
   const THREE = await import('../vendor/three.min.js');
   const { createAgentCore } = await import('./agentCore.js');
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: innerWidth >= 768, alpha: true, powerPreference: 'high-performance' });
   const pixelRatio = () => Math.min(devicePixelRatio || 1, 2);
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight, false);
@@ -78,8 +78,18 @@ async function start3D() {
     }, { passive: true });
   }
 
+  // Portrait phones stack the cards at the bottom, so render the scene
+  // shifted up into the free space above them.
+  const isPortraitPhone = () => innerWidth < 768 && innerHeight > innerWidth;
+  function layoutView() {
+    if (isPortraitPhone()) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.2, innerWidth, innerHeight);
+    else camera.clearViewOffset();
+  }
+  layoutView();
+
   function onResize() {
     camera.aspect = innerWidth / innerHeight;
+    layoutView();
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(pixelRatio());
     renderer.setSize(innerWidth, innerHeight, false);
@@ -102,8 +112,16 @@ async function start3D() {
       wantCam.add(shift);
       wantTarget.add(shift);
     }
+    // The "what" stop is framed off-centre to clear a side card on wide
+    // screens; on portrait phones the card is below, so re-centre it.
+    if (isPortraitPhone()) {
+      const w = Math.max(0, 1 - Math.abs(progress() * LAST - 1));
+      wantCam.x += 2.4 * w;
+      wantTarget.x += 2.4 * w;
+    }
     // Narrow screens: back the camera off so the core still fits.
-    const fit = Math.max(1, 0.75 / camera.aspect);
+    // Short landscape phones: shrink the scene so text below it stays clear.
+    const fit = Math.max(1, 0.75 / camera.aspect, innerHeight < 500 ? 1.45 : 1);
     if (fit > 1) wantCam.sub(wantTarget).multiplyScalar(fit).add(wantTarget);
   }
 
