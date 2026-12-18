@@ -5,15 +5,15 @@
 
 export const KEYFRAMES = [
   // Front view: the whole core, name behind it.
-  { id: 'hero',    cam: [0, 0, 9],       target: [0, 0, 0],   spread: 0,   focus: -1 },
+  { id: 'hero',    cam: [0, 0, 9],       target: [0, 0, 0],   spread: 0,   focus: -1, glow: 0 },
   // Top view: the core opens into a network.
-  { id: 'what',    cam: [0, 11, 0.01],   target: [0, 0, 0],   spread: 1,   focus: -1 },
+  { id: 'what',    cam: [0, 11, 0.01],   target: [0, 0, 0],   spread: 1,   focus: -1, glow: 0 },
   // Travel to the clusters — the "other peaks".
-  { id: 'work',    cam: [6, 1.5, 5],     target: [3.5, 0, 0], spread: 1,   focus: 0 },
+  { id: 'work',    cam: [6, 1.5, 5],     target: [3.5, 0, 0], spread: 1,   focus: 0,  glow: 0 },
   // Close-up on a single node.
-  { id: 'how',     cam: [3.6, 0.4, 1.4], target: [3.5, 0, 0], spread: 0.6, focus: 0 },
+  { id: 'how',     cam: [3.6, 0.4, 1.4], target: [3.5, 0, 0], spread: 1,   focus: 0,  glow: 1 },
   // Pull far back: small and calm.
-  { id: 'contact', cam: [0, 2, 22],      target: [0, 0, 0],   spread: 0,   focus: -1 },
+  { id: 'contact', cam: [0, 2, 22],      target: [0, 0, 0],   spread: 0,   focus: -1, glow: 0 },
 ];
 
 const LAST = KEYFRAMES.length - 1;
@@ -37,7 +37,7 @@ function localProgress(t, i) {
 
 function keyframeFrame(i, t) {
   const k = KEYFRAMES[i];
-  return { cam: [...k.cam], target: [...k.target], spread: k.spread, focus: k.focus, section: i, local: localProgress(t, i) };
+  return { cam: [...k.cam], target: [...k.target], spread: k.spread, glow: k.glow, focus: k.focus, section: i, local: localProgress(t, i) };
 }
 
 export function frameAt(t) {
@@ -54,6 +54,7 @@ export function frameAt(t) {
     cam: mix(a.cam, b.cam, k),
     target: mix(a.target, b.target, k),
     spread: a.spread + (b.spread - a.spread) * k,
+    glow: a.glow + (b.glow - a.glow) * k,
     focus: KEYFRAMES[section].focus,
     section,
     local: localProgress(t, section),

@@ -42,3 +42,10 @@ test('snapFrame returns nearest keyframe', () => {
 test('local progress runs 0..1 inside a section', () => {
   assert.ok(frameAt(0.5).local >= 0 && frameAt(0.5).local <= 1);
 });
+
+test('glow wakes only for the close-up section', () => {
+  assert.equal(frameAt(0.75).glow, 1);
+  assert.equal(frameAt(0).glow, 0);
+  assert.ok(frameAt(0.7).glow > 0 && frameAt(0.7).glow < 1);
+  assert.equal(snapFrame(0.8).glow, 1);
+});

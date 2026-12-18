@@ -1,0 +1,266 @@
+// The "agent core": a glowing sphere of connected nodes — a brain made of
+// agents. As the page scrolls, `frame.spread` opens the sphere into three
+// clusters (the "other peaks"), `frame.focus` lights one cluster up and
+// `frame.glow` wakes the single node the close-up camera looks at.
+//
+// generateNodes / buildEdges / clusterCenters are pure and unit-tested.
+
+const RADIUS = 2.2;
+const CLUSTER_RADIUS = 1.0;
+const HUB_SHARE = 0.25; // fraction of nodes that stay in the centre as a hub
+const CYAN = [0.30, 0.89, 1.0];
+const VIOLET = [0.55, 0.36, 0.96];
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function generateNodes(count, seed) {
+  const rand = mulberry32(seed);
+  const out = new Float32Array(count * 3);
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (2 * (i + 0.5)) / count;
+    const ring = Math.sqrt(1 - y * y);
+    const theta = golden * i;
+    const r = RADIUS * (1 + (rand() - 0.5) * 0.3);
+    out[i * 3] = Math.cos(theta) * ring * r;
+    out[i * 3 + 1] = y * r;
+    out[i * 3 + 2] = Math.sin(theta) * ring * r;
+  }
+  return out;
+}
+
+export function clusterCenters() {
+  return [[3.5, 0, 0], [-3, 1.5, -1], [0, -2.5, 3]];
+}
+
+export function buildEdges(nodes, maxDist, maxEdges) {
+  const n = nodes.length / 3;
+  const max2 = maxDist * maxDist;
+  const pairs = [];
+  for (let i = 0; i < n && pairs.length < maxEdges * 2; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const dx = nodes[i * 3] - nodes[j * 3];
+      const dy = nodes[i * 3 + 1] - nodes[j * 3 + 1];
+      const dz = nodes[i * 3 + 2] - nodes[j * 3 + 2];
+      if (dx * dx + dy * dy + dz * dz < max2) {
+        pairs.push(i, j);
+        if (pairs.length >= maxEdges * 2) break;
+      }
+    }
+  }
+  return Uint16Array.from(pairs);
+}
+
+// Which group a node joins when the core opens: -1 hub, else cluster index
+// (the cluster whose direction the node already faces).
+function assignGroups(nodes, rand) {
+  const centers = clusterCenters().map((c) => {
+    const l = Math.hypot(...c);
+    return c.map((v) => v / l);
+  });
+  const n = nodes.length / 3;
+  const groups = new Int8Array(n);
+  for (let i = 0; i < n; i++) {
+    if (rand() < HUB_SHARE) { groups[i] = -1; continue; }
+    let best = 0, bestDot = -Infinity;
+    centers.forEach((c, k) => {
+      const d = nodes[i * 3] * c[0] + nodes[i * 3 + 1] * c[1] + nodes[i * 3 + 2] * c[2];
+      if (d > bestDot) { bestDot = d; best = k; }
+    });
+    groups[i] = best;
+  }
+  return groups;
+}
+
+const VERT = /* glsl */ `
+  attribute float aSize;
+  attribute vec3 aColor;
+  varying vec3 vColor;
+  uniform float uPixelRatio;
+  void main() {
+    vColor = aColor;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = aSize * uPixelRatio * (60.0 / -mv.z);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const FRAG = /* glsl */ `
+  varying vec3 vColor;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    float a = smoothstep(0.5, 0.0, d);
+    a = a * a + smoothstep(0.12, 0.0, d);
+    gl_FragColor = vec4(vColor * a, 1.0);
+  }
+`;
+
+function glowMaterial(THREE, pixelRatio) {
+  return new THREE.ShaderMaterial({
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    uniforms: { uPixelRatio: { value: pixelRatio } },
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    transparent: true,
+  });
+}
+
+export function createAgentCore(THREE, { nodeCount = 900, maxEdges = 1400, reducedMotion = false, pixelRatio = 1 } = {}) {
+  const rand = mulberry32(42);
+  const base = generateNodes(nodeCount, 7);
+  const groups = assignGroups(base, rand);
+  const centers = clusterCenters();
+  const edges = buildEdges(base, 0.55, maxEdges);
+
+  // Each node's offset inside its cluster (or hub) once the core opens.
+  const local = new Float32Array(nodeCount * 3);
+  for (let i = 0; i < nodeCount; i++) {
+    const s = groups[i] === -1 ? 0.45 : CLUSTER_RADIUS / RADIUS;
+    for (let a = 0; a < 3; a++) local[i * 3 + a] = base[i * 3 + a] * s;
+  }
+
+  const baseColor = new Float32Array(nodeCount * 3);
+  const sizes = new Float32Array(nodeCount);
+  for (let i = 0; i < nodeCount; i++) {
+    const k = (base[i * 3 + 1] / RADIUS + 1) / 2;
+    for (let a = 0; a < 3; a++) baseColor[i * 3 + a] = CYAN[a] * (1 - k) + VIOLET[a] * k;
+    sizes[i] = 2 + rand() * 3;
+  }
+
+  const group = new THREE.Group();
+
+  // Nodes
+  const pos = new Float32Array(nodeCount * 3);
+  const col = new Float32Array(nodeCount * 3);
+  const nodeGeo = new THREE.BufferGeometry();
+  nodeGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  nodeGeo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  nodeGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  const points = new THREE.Points(nodeGeo, glowMaterial(THREE, pixelRatio));
+  points.frustumCulled = false;
+  group.add(points);
+
+  // Edges: positions follow the nodes; cross-group links dim as the core opens.
+  const edgeCount = edges.length / 2;
+  const edgePos = new Float32Array(edgeCount * 6);
+  const edgeCol = new Float32Array(edgeCount * 6);
+  const edgeGeo = new THREE.BufferGeometry();
+  edgeGeo.setAttribute('position', new THREE.BufferAttribute(edgePos, 3));
+  edgeGeo.setAttribute('color', new THREE.BufferAttribute(edgeCol, 3));
+  const lines = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({
+    vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+  }));
+  lines.frustumCulled = false;
+  group.add(lines);
+
+  // Pulses: messages travelling along edges (agents talking).
+  const pulseCount = reducedMotion ? 0 : 48;
+  const pulses = Array.from({ length: pulseCount }, () => ({ e: Math.floor(rand() * edgeCount), t: rand(), v: 0.4 + rand() * 0.8 }));
+  const pulsePos = new Float32Array(Math.max(1, pulseCount) * 3);
+  const pulseCol = new Float32Array(Math.max(1, pulseCount) * 3).fill(1);
+  const pulseSize = new Float32Array(Math.max(1, pulseCount)).fill(4);
+  const pulseGeo = new THREE.BufferGeometry();
+  pulseGeo.setAttribute('position', new THREE.BufferAttribute(pulsePos, 3));
+  pulseGeo.setAttribute('aColor', new THREE.BufferAttribute(pulseCol, 3));
+  pulseGeo.setAttribute('aSize', new THREE.BufferAttribute(pulseSize, 1));
+  const pulsePoints = new THREE.Points(pulseGeo, glowMaterial(THREE, pixelRatio));
+  pulsePoints.frustumCulled = false;
+  pulsePoints.visible = pulseCount > 0;
+  group.add(pulsePoints);
+
+  // The single node the close-up camera looks at.
+  const heartGeo = new THREE.BufferGeometry();
+  heartGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(centers[0]), 3));
+  heartGeo.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array([0.6, 0.95, 1]), 3));
+  heartGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array([0]), 1));
+  const heart = new THREE.Points(heartGeo, glowMaterial(THREE, pixelRatio));
+  heart.frustumCulled = false;
+  group.add(heart);
+
+  const focusLevel = [0, 0, 0];
+  let lastTime = 0;
+
+  function update(time, frame) {
+    const dt = Math.min(0.1, Math.max(0, time - lastTime));
+    lastTime = time;
+    const angle = reducedMotion ? 0.6 : time * 0.12;
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    const s = frame.spread;
+
+    for (let k = 0; k < 3; k++) {
+      const want = frame.focus === k ? 1 : 0;
+      focusLevel[k] += (want - focusLevel[k]) * Math.min(1, dt * 4);
+    }
+
+    for (let i = 0; i < nodeCount; i++) {
+      const j = i * 3;
+      const g = groups[i];
+      // Closed: rotating sphere. Open: rotating mini-sphere around its centre.
+      const bx = base[j] * ca - base[j + 2] * sa, bz = base[j] * sa + base[j + 2] * ca;
+      const lx = local[j] * ca - local[j + 2] * sa, lz = local[j] * sa + local[j + 2] * ca;
+      const c = g === -1 ? [0, 0, 0] : centers[g];
+      pos[j] = bx + (c[0] + lx - bx) * s;
+      pos[j + 1] = base[j + 1] + (c[1] + local[j + 1] - base[j + 1]) * s;
+      pos[j + 2] = bz + (c[2] + lz - bz) * s;
+      const boost = g === -1 ? 0.8 : 0.7 + focusLevel[g] * 1.3 - (frame.focus >= 0 && frame.focus !== g ? 0.35 : 0);
+      col[j] = baseColor[j] * boost;
+      col[j + 1] = baseColor[j + 1] * boost;
+      col[j + 2] = baseColor[j + 2] * boost;
+    }
+    nodeGeo.attributes.position.needsUpdate = true;
+    nodeGeo.attributes.aColor.needsUpdate = true;
+
+    for (let e = 0; e < edgeCount; e++) {
+      const a = edges[e * 2], b = edges[e * 2 + 1];
+      const same = groups[a] === groups[b];
+      const bright = (same ? 0.22 : 0.22 * (1 - s)) * (same && groups[a] >= 0 ? 1 + focusLevel[groups[a]] * 1.5 : 1);
+      for (let q = 0; q < 3; q++) {
+        edgePos[e * 6 + q] = pos[a * 3 + q];
+        edgePos[e * 6 + 3 + q] = pos[b * 3 + q];
+        edgeCol[e * 6 + q] = col[a * 3 + q] * bright;
+        edgeCol[e * 6 + 3 + q] = col[b * 3 + q] * bright;
+      }
+    }
+    edgeGeo.attributes.position.needsUpdate = true;
+    edgeGeo.attributes.color.needsUpdate = true;
+
+    for (let p = 0; p < pulseCount; p++) {
+      const P = pulses[p];
+      P.t += dt * P.v;
+      if (P.t >= 1) {
+        P.t = 0;
+        // Hop to an edge that starts where this one ended, if there is one.
+        const end = edges[P.e * 2 + 1];
+        let next = -1;
+        for (let tries = 0; tries < 12 && next < 0; tries++) {
+          const cand = Math.floor(rand() * edgeCount);
+          if (edges[cand * 2] === end) next = cand;
+        }
+        P.e = next >= 0 ? next : Math.floor(rand() * edgeCount);
+      }
+      const a = edges[P.e * 2], b = edges[P.e * 2 + 1];
+      for (let q = 0; q < 3; q++) pulsePos[p * 3 + q] = pos[a * 3 + q] + (pos[b * 3 + q] - pos[a * 3 + q]) * P.t;
+    }
+    if (pulseCount) pulseGeo.attributes.position.needsUpdate = true;
+
+    const glow = frame.glow ?? 0;
+    const beat = reducedMotion ? 1 : 1 + Math.sin(time * 2.4) * 0.15;
+    heartGeo.attributes.aSize.array[0] = glow * 9 * beat;
+    heartGeo.attributes.aSize.needsUpdate = true;
+  }
+
+  function setPixelRatio(pr) {
+    for (const m of [points.material, pulsePoints.material, heart.material]) m.uniforms.uPixelRatio.value = pr;
+  }
+
+  return { group, update, setPixelRatio };
+}
