@@ -3,7 +3,7 @@
 ## Intent
 Replace the current multi-section portfolio (lorem-ipsum content, theme switcher) with a
 one-page 3D site for Shaik Idris. Audience: prospective clients who want their workflows
-turned into AI agents. They should grasp, in one scroll, who Shaik is and what he does.
+turned into AI agents. They should grasp, in one scroll, who Shaik is and what they do.
 
 Positioning line (user's words): "Agentifying customer workflows" / "solving customer
 workflows". Do NOT use "forward-deployed engineer".
