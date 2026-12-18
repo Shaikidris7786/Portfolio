@@ -5,7 +5,7 @@
   --cyan: #4de2ff;
   --violet: #8b5cf6;
   --accent: linear-gradient(90deg, var(--cyan), var(--violet));
-  --card: rgba(12, 14, 24, 0.62);
+  --card: rgba(8, 10, 18, 0.88);
   --line: rgba(255, 255, 255, 0.08);
   --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
 }
@@ -166,10 +166,17 @@ main { position: relative; z-index: 2; }
   padding: clamp(1.4rem, 3vw, 2.4rem);
   background: var(--card);
   border: 1px solid var(--line);
+  border-color: rgba(255, 255, 255, 0.12);
   border-radius: 20px;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.25);
+  /* Brighter text than the page default, so it reads over the 3D. */
+  --muted: #b4bccd;
+  color: #e6eaf2;
 }
+/* Key facts, bolded for skimming (role/step titles use <strong>). */
+.card b, .panel b { color: #fff; font-weight: 650; }
 
 h2 {
   margin: 0 0 1rem;
@@ -179,7 +186,7 @@ h2 {
   letter-spacing: -0.02em;
 }
 .big { font-size: clamp(2.4rem, 6vw, 4.6rem); font-weight: 800; letter-spacing: -0.04em; }
-.lead { margin: 0 0 1.4rem; color: #c3c8d8; }
+.lead { margin: 0 0 1.4rem; color: #d3d8e4; }
 
 .steps, .roles, .flow { list-style: none; margin: 0; padding: 0; }
 .steps li, .roles li {
@@ -213,6 +220,15 @@ h2 {
 }
 .role.is-active::before { background: var(--accent); }
 body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
+
+/* Roles are clickable (main.js jumps the figure to that pose). */
+.role { cursor: pointer; border-radius: 8px; }
+.role strong { transition: color 0.3s; }
+.role:hover strong, .role:focus-visible strong { color: #fff; }
+.role:not(.is-active):hover::before, .role:not(.is-active):focus-visible::before { background: rgba(77, 226, 255, 0.6); }
+body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
+.role:focus { outline: none; }
+.role:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .when { font-size: 0.75rem; letter-spacing: 0.12em; color: var(--cyan); }
 .role em { font-style: normal; color: var(--ink); }
 
@@ -237,7 +253,7 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
 }
 .quote { margin: 0; font-style: italic; color: var(--muted); }
 
-/* Proof: numbers, projects, the résumé. */
+/* Proof: numbers, projects, the resume. */
 .card--wide { width: min(680px, 100%); }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; margin: 0 0 1.3rem; }
 .stats div { padding: 0.7rem 0.75rem; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.02); }
@@ -315,6 +331,62 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
 @media (prefers-reduced-motion: reduce) {
   .js .reveal { transform: none; transition: opacity 0.4s linear; }
   .scroll-hint::after { animation: none; }
+}
+
+/* ---------- Desktop: text on the left, the 3D on the right ---------- */
+/* main.js centres the scene at ~72% of the width on wide screens, so every
+   text block lives in the left ~46% and the right half stays clear. */
+@media (min-width: 768px) and (min-height: 501px) {
+  .backdrop-name > span {
+    width: fit-content; /* gradient spans the name, not the screen */
+    grid-template-columns: min-content; /* SHAIK / IDRIS */
+    place-content: start start;
+    padding: 20vh 0 0 7vw;
+    padding-top: 20svh;
+    text-align: left;
+    font-size: clamp(4rem, 8.5vw, 9.5rem);
+  }
+  .panel.panel--hero { text-align: left; }
+  .hero-pin {
+    justify-content: flex-start;
+    padding: 57vh 0 0 7vw;
+    padding-top: 57svh;
+    max-width: calc(44vw + 7vw);
+  }
+  .tagline { font-size: clamp(1.5rem, 2.4vw, 2.3rem); }
+  .scroll-hint { margin-top: 3vh; }
+  .scroll-hint::after { margin-left: 0; }
+
+  .card { width: min(620px, 44vw); }
+  .card--wide { width: min(720px, 48vw); }
+  h2 { font-size: clamp(1.75rem, 2.6vw, 2.4rem); }
+  .lead { font-size: 1.08rem; }
+  .steps strong, .roles strong { font-size: 1rem; }
+  .steps span, .roles li > span:not(.when) { font-size: 0.95rem; }
+  .flow li { font-size: 1rem; }
+  .stats dd { font-size: 0.85rem; }
+  .projects li > span:not(.when) { font-size: 0.93rem; }
+  .edu { font-size: 0.85rem; }
+  /* The results card is the tallest: keep it inside a 1280x800 screen. */
+  #results { padding-top: 5vh; padding-bottom: 5vh; }
+  #results .card { padding: 1.6rem 2rem 1.7rem; }
+  #results h2 { margin-bottom: 0.8rem; }
+  #results .stats { margin-bottom: 1rem; }
+  #results .stats div { padding: 0.6rem 0.75rem; }
+  #results .projects { gap: 0.75rem 1.2rem; margin-bottom: 0.8rem; }
+  #results .projects li { padding-top: 0.6rem; }
+  #results .edu { margin-bottom: 1rem; }
+
+  /* Contact: text on the left, the globe on the right. */
+  .panel--center { justify-content: flex-start; text-align: left; align-items: center; padding-top: 18vh; }
+  #contact > .reveal { max-width: 46vw; }
+  .big { font-size: clamp(2.6rem, 4.6vw, 4.6rem); }
+  .links { justify-content: flex-start; }
+  #contact .say { gap: 0.8rem; margin-bottom: 0.8rem; }
+  #contact .say-name { font-size: clamp(2.2rem, 3.6vw, 3.2rem); }
+  #contact .say-ipa { font-size: 1.15rem; }
+  #contact .say-btn { width: 2.5rem; height: 2.5rem; }
+  #contact .say-btn svg { width: 21px; height: 21px; }
 }
 
 /* ---------- Phones: portrait ---------- */
