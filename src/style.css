@@ -95,7 +95,7 @@ main { position: relative; z-index: 2; }
 }
 .panel--left { justify-content: flex-start; }
 .panel--right { justify-content: flex-end; }
-.panel--center { justify-content: center; text-align: center; align-items: flex-end; padding-bottom: 16vh; }
+.panel--center { justify-content: center; text-align: center; align-items: flex-end; padding-bottom: 7vh; }
 
 .panel.panel--hero {
   display: block;
@@ -178,7 +178,7 @@ h2 {
   line-height: 1.15;
   letter-spacing: -0.02em;
 }
-.big { font-size: clamp(2.4rem, 7vw, 5.5rem); font-weight: 800; letter-spacing: -0.04em; }
+.big { font-size: clamp(2.4rem, 6vw, 4.6rem); font-weight: 800; letter-spacing: -0.04em; }
 .lead { margin: 0 0 1.4rem; color: #c3c8d8; }
 
 .steps, .roles, .flow { list-style: none; margin: 0; padding: 0; }
@@ -321,9 +321,17 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
 /* Scene renders in the upper part (see layoutView in main.js); compact
    cards sit at the bottom so the 3D stays visible above them. */
 @media (max-width: 767px) and (orientation: portrait) {
+  /* A stretch of open scene between sections, so each change plays on its
+     own before the next card arrives. */
+  main > section + section:not(#hero) { margin-top: 45svh; }
+  :root { --hero-h: 250svh; } /* the brain-out moment stays pinned a little longer */
   #work { align-items: flex-end; }
   #work .card { top: auto; bottom: 5svh; }
-  .roles li:not(.is-active) > span:not(.when), #work .lead { display: none; } /* keep the pinned card short */
+  /* Keep the pinned card short: only the role for the figure on screen. */
+  #work .lead { display: none; }
+  .js .roles li:not(.is-active) { display: none; }
+  .js .roles:not(:has(.is-active)) li:first-child { display: grid; }
+  #work h2 { margin-bottom: 0.4rem; }
   .panel { align-items: flex-end; padding: 0 4vw 5svh; }
   .panel--left, .panel--right { justify-content: center; }
   .hero-pin { padding: 0 4vw 7svh; }
@@ -383,7 +391,8 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
   .scroll-hint { display: none; }
   .panel--center { padding-bottom: 4svh; }
   .big { font-size: 2.2rem; margin-bottom: 0; }
-  .panel--center .eyebrow { display: none; }
+  .say { margin-bottom: 0.2rem; }
+  .say-name { font-size: 1.3rem; }
   .panel--center .links { margin: 0.8rem 0 0.4rem; }
   .panel--center .fine { margin: 0; }
   .card--wide { width: min(72vw, 640px); }
@@ -391,12 +400,24 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
   .projects li > span:not(.when) { font-size: 0.74rem; }
 }
 
-/* Scroll stops: a thin bar fills across the top while the page holds. */
-.hold-bar {
-  position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 20;
-  background: linear-gradient(90deg, var(--cyan), var(--violet));
-  transform: scaleX(0); transform-origin: left; opacity: 0;
-  pointer-events: none;
+/* How to say the name: big "Shaik", its pronunciation, and a button to hear it. */
+.say { display: inline-flex; align-items: baseline; gap: 0.6rem; margin: 0 0 0.6rem; }
+.say-name { font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 700; letter-spacing: -0.01em; }
+.say-ipa { font-size: 0.95rem; color: var(--muted); font-family: ui-serif, Georgia, serif; }
+.say-btn {
+  align-self: center; display: grid; place-items: center;
+  width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 50%;
+  color: var(--cyan); background: rgba(77, 226, 255, 0.08);
+  border: 1px solid rgba(77, 226, 255, 0.35); cursor: pointer;
+  transition: background 0.3s, transform 0.3s var(--ease);
 }
-.is-holding .hold-bar { opacity: 0.9; animation: hold-fill 1.6s linear forwards; }
-@keyframes hold-fill { to { transform: scaleX(1); } }
+.say-btn:hover, .say-btn:focus-visible { background: rgba(77, 226, 255, 0.18); transform: scale(1.06); outline: none; }
+
+/* Short portrait phones (iPhone SE): a tighter contact screen, so the globe
+   above it keeps some room. */
+@media (max-width: 767px) and (orientation: portrait) and (max-height: 700px) {
+  #contact .big { font-size: 2.05rem; }
+  #contact .links { gap: 0.5rem; margin: 0.9rem 0 0.7rem; }
+  #contact .links a { padding: 0.5rem 0.95rem; font-size: 0.85rem; }
+  #contact .addr { font-size: 0.8rem; }
+}

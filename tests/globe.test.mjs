@@ -68,11 +68,12 @@ test('keepSnowInside: snow pushed through the glass or into the base comes back 
   assert.deepEqual([...p.slice(9)].map((v) => +v.toFixed(5)), [0.3, C[1], 0.2], 'snow already inside is left alone');
 });
 
-test('the base is neat rings, not a scatter', () => {
+test('the base points are one clean rim where the glass meets it, not a scatter', () => {
   const { baseTop, baseBottom } = GLOBE_SHAPE;
   const ys = new Set();
   for (let i = 0; i < g.kind.length; i++) if (g.kind[i] === 2) ys.add(g.positions[i * 3 + 1].toFixed(3));
-  assert.ok(ys.size <= 8, `${ys.size} distinct base heights`);
+  assert.equal(ys.size, 1, `${ys.size} distinct base heights`);
+  assert.equal([...ys][0], baseTop.toFixed(3), 'on the top rim');
   for (const y of ys) assert.ok(+y >= baseBottom - 1e-3 && +y <= baseTop + 1e-3, `ring at ${y}`);
 });
 

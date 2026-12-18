@@ -10,20 +10,20 @@ export const KEYFRAMES = [
   { id: 'what',    cam: [-2.4, 12, 0.01], target: [-2.4, 0, 0],   spread: 1,   focus: -1, glow: 0 },
   // Career: the points morph into a figure, one pose per role.
   { id: 'work',    cam: [2.6, 0.5, 9.5], target: [2.6, -0.1, 0], spread: 0, focus: -1, glow: 0 },
+  // Results at Gainsight: the brain whole again, beside the results card.
+  { id: 'results', cam: [-5.3, 1.2, 13], target: [-4.9, 0.1, 0], spread: 0, focus: -1, glow: 0 },
   // Close-up on a single node.
   { id: 'how',     cam: [3.6, 0.4, 1.4], target: [3.5, 0, 0], spread: 1,   focus: 0,  glow: 1 },
-  // Proof: the brain whole again, on the right of the results card.
-  { id: 'proof',   cam: [-5.3, 1.2, 13], target: [-4.9, 0.1, 0], spread: 0, focus: -1, glow: 0 },
   // Pull far back: small and calm.
-  { id: 'contact', cam: [0, 2, 24],      target: [0, -6, 0],   spread: 0,   focus: -1, glow: 0 },
+  { id: 'contact', cam: [0, 1.6, 17],    target: [0, -4.4, 0], spread: 0,   focus: -1, glow: 0 },
 ];
 
 const LAST = KEYFRAMES.length - 1;
 
 // Spread (how far the brain is split into clusters), by section position:
-// open for the top view, closed while the career poses show, open again for
-// the close-up, closed for the proof and contact.
-const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [2.7, 0], [3, 1], [3.85, 0], [5, 0]];
+// open for the top view, closed while the career poses and the results show,
+// open again for the close-up, closed for contact.
+const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [3.1, 0], [4, 1], [4.85, 0], [5, 0]];
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : v === Infinity ? 1 : 0);
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -78,7 +78,7 @@ function morphAt(pos) {
   if (pos < GLOBE_OPEN[1]) return { a: GLOBE, b: 0, k: smooth((pos - GLOBE_OPEN[0]) / (GLOBE_OPEN[1] - GLOBE_OPEN[0])) };
   if (pos >= GLOBE_CLOSE[1]) return { a: GLOBE, b: GLOBE, k: 0 };
   if (pos > GLOBE_CLOSE[0]) return { a: 0, b: GLOBE, k: smooth((pos - GLOBE_CLOSE[0]) / (GLOBE_CLOSE[1] - GLOBE_CLOSE[0])) };
-  if (pos <= 1 || pos >= 3) return { a: 0, b: 0, k: 0 };
+  if (pos <= 1 || pos >= 3) return { a: 0, b: 0, k: 0 }; // results, close-up
   if (pos < WORK_START) return { a: 0, b: 1, k: smooth(clamp01((pos - MORPH_IN) / (WORK_START - 0.1 - MORPH_IN))) };
   if (pos > WORK_END) return { a: 3, b: 0, k: smooth((pos - WORK_END) / (3 - WORK_END)) };
   const u = ((pos - WORK_START) / (WORK_END - WORK_START)) * 3; // 0..3
@@ -91,6 +91,22 @@ function morphAt(pos) {
 // Camera timeline: [section position, keyframe index]. The camera reaches the
 // work view before the first pose shows and holds it through all three.
 const CAMERA = [[0, 0], [0.6, 0], [1, 1], [1.9, 2], [2.72, 2], [3, 3], [4, 4], [5, 5]];
+// How much each keyframe's camera counts at section position pos.
+export function cameraWeightsAt(pos) {
+  const w = new Array(KEYFRAMES.length).fill(0);
+  if (!Number.isFinite(pos) || pos <= 0) { w[0] = 1; return w; }
+  for (let i = 1; i < CAMERA.length; i++) {
+    const [p0, k0] = CAMERA[i - 1], [p1, k1] = CAMERA[i];
+    if (pos <= p1) {
+      const k = smooth(clamp01((pos - p0) / (p1 - p0)));
+      w[k0] += 1 - k; w[k1] += k;
+      return w;
+    }
+  }
+  w[LAST] = 1;
+  return w;
+}
+
 function cameraAt(pos) {
   for (let i = 1; i < CAMERA.length; i++) {
     const [p0, k0] = CAMERA[i - 1], [p1, k1] = CAMERA[i];
@@ -146,20 +162,4 @@ export function snapFrame(t) {
   f.morph = f.role >= 0 ? { a: f.role + 1, b: f.role + 1, k: 0 } : morphAt(i);
   f.shake = 0;
   return f;
-}
-
-// Scroll stops: where the page pauses briefly so each moment lands. In
-// section positions: the brain out of the globe, the top view, each career
-// pose, the close-up and the proof.
-const [WS, WE] = WORK_BAND;
-export const STOPS = [0.5, 1, WS + (WE - WS) / 6, WS + (WE - WS) / 2, WS + (WE - WS) * 5 / 6, 3, 4];
-
-// The first stop passed when scrolling from section position `from` to `to`
-// (either direction), or null. A stop you are sitting on is not passed again.
-export function crossedStop(from, to, stops = STOPS) {
-  if (!Number.isFinite(from) || !Number.isFinite(to) || from === to) return null;
-  const down = to > from;
-  const passed = stops.filter((s) => (down ? s > from && s <= to : s < from && s >= to));
-  if (!passed.length) return null;
-  return down ? Math.min(...passed) : Math.max(...passed);
 }

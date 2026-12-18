@@ -287,10 +287,10 @@ export function makeGlobe(brain) {
       p = [C[0] + (d[0] / l) * R, C[1] + Math.abs(d[1] / l) * R, C[2] + (d[2] / l) * R];
     } else if (pick < 86) {
       kind[i] = 2;
-      // The base: neat rings stacked up its side, densest at the top and
-      // bottom edges, so it reads as a solid turned base and not as snow.
-      const RINGS = [0, 0, 0.25, 0.5, 0.75, 1, 1, 1];
-      const h = RINGS[Math.floor(r() * RINGS.length)];
+      // The base's points all sit on its top rim, where the glass meets it: a
+      // bright seam. The stand itself is a solid mesh, so no loose points are
+      // left on its sides or bottom to read as spilled snow.
+      const h = 1;
       const a = r() * Math.PI * 2;
       const y = baseBottom + h * (baseTop - baseBottom);
       const rad = baseRadius[1] + (baseRadius[0] - baseRadius[1]) * h;
@@ -522,7 +522,7 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     // The globe's snow drifts round, and whips up while the globe is shaken.
     if (m.a === GLOBE || m.b === GLOBE) {
       const { center: C } = GLOBE_SHAPE;
-      if (!reducedMotion) snowSpin += dt * (0.25 + 2.2 * rattle);
+      if (!reducedMotion) snowSpin += dt * (0.25 + 2.2 * Math.max(rattle, shakeLevel()));
       globeLive.set(globe.positions);
       for (let i = 0; i < nodeCount; i++) {
         if (globe.kind[i] !== 3) continue;
@@ -541,7 +541,8 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     // fly back in to become the brain.
     const opening = (m.a === GLOBE && m.b === 0) || (m.a === 0 && m.b === GLOBE);
     if (opening && !reducedMotion) {
-      const burst = Math.sin(Math.PI * m.k) * 1.8;
+      // Only on the way down: scrolling back up, the points flow straight home.
+      const burst = Math.sin(Math.PI * m.k) * 1.3 * (frame.dir ?? 1);
       const { center: C } = GLOBE_SHAPE;
       for (let i = 0; i < nodeCount; i++) {
         if (globe.kind[i] === 0) continue;
@@ -588,8 +589,10 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
       }
     }
     const lvl = shakeLevel();
-    if (lvl > 0) {
-      const amp = 0.45 * lvl * lvl;
+    if (lvl > 0 && globeW < 1) {
+      // Points jitter on their own only out of the globe: inside it the whole
+      // globe rattles (below) and the snow whirls, but nothing leaves the glass.
+      const amp = 0.45 * lvl * lvl * (1 - globeW);
       for (let i = 0; i < nodeCount; i++) {
         const w = amp * Math.sin(time * 34 + jitter[i * 4 + 3]);
         pos[i * 3] += jitter[i * 4] * w;

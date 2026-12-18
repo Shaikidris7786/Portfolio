@@ -9,11 +9,11 @@ Point i of every pose corresponds to point i of brain-points.bin: both sides
 are ranked along a Morton (z-order) curve, so neighbours stay neighbours and
 the morph flows instead of scrambling.
 
-Poses, oldest role first:
-    1 Associate (2022–24): a figure climbing a staircase
+Poses, newest role first (the page lists the roles that way):
+    1 Senior (2025–26): the figure on the finished structure, planting a flag
     2 Consultant (2024–25): a figure building a block wall, hammer raised,
       with a star above it (the CSSC Star award)
-    3 Senior (2025–26): the figure on the finished structure, planting a flag
+    3 Associate (2022–24): a figure climbing a staircase
 
 Everything is built directly in three.js axes: x right, y up, z toward the viewer.
 """
@@ -199,7 +199,8 @@ def pose_flag():
     box(V(-1.27, g + 4.45, 0.05), (1.25, 0.8, 0.04), weight=1.6)  # its outline
 
 
-YAW = {1: -0.25, 2: -0.2, 3: 0.0}  # turn side-on poses a little toward the viewer
+# Newest role first, each with a turn of the side-on poses toward the viewer.
+POSES = None  # filled in below, once the pose functions exist
 
 
 def turn(yaw):
@@ -293,16 +294,16 @@ def main():
     brain_rank = morton_rank(brain)  # brain_rank[r] = brain point index at rank r
 
     shapes = []
-    for k, build in enumerate((pose_climb, pose_build, pose_flag), 1):
+    for k, (build, yaw) in enumerate(POSES, 1):
         clear()
         build()
-        turn(YAW[k])
+        turn(yaw)
         if RENDER_DIR:
             os.makedirs(RENDER_DIR, exist_ok=True)
             render(os.path.join(RENDER_DIR, f"pose-{k}.png"))
             clear()
             build()
-            turn(YAW[k])
+            turn(yaw)
         pts = sample_scene(n, random.Random(SEED + k))
         rank = morton_rank(pts)
         ordered = [None] * n
@@ -318,4 +319,5 @@ def main():
     print(f"shapes: wrote {len(shapes)} poses x {n} points to {ASSETS}")
 
 
+POSES = [(pose_flag, 0.0), (pose_build, -0.2), (pose_climb, -0.25)]
 main()
