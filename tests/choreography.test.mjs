@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEYFRAMES, scrollProgress, frameAt, snapFrame, WORK_BAND } from '../src/choreography.js';
+import { KEYFRAMES, scrollProgress, frameAt, snapFrame, WORK_BAND, STOPS, crossedStop } from '../src/choreography.js';
 
+const L = KEYFRAMES.length - 1;
+const T = (pos) => pos / L; // section position → scroll progress
 const finite = (f) => [...f.cam, ...f.target, f.spread].every(Number.isFinite);
 
 test('keyframes follow section order', () => {
-  assert.deepEqual(KEYFRAMES.map(k => k.id), ['hero', 'what', 'work', 'how', 'contact']);
+  assert.deepEqual(KEYFRAMES.map(k => k.id), ['hero', 'what', 'work', 'how', 'proof', 'contact']);
 });
 
 test('scrollProgress clamps and guards zero range', () => {
@@ -17,13 +19,15 @@ test('scrollProgress clamps and guards zero range', () => {
 
 test('frameAt hits keyframes exactly at section stops', () => {
   assert.deepEqual(frameAt(0).cam, KEYFRAMES[0].cam);
-  assert.deepEqual(frameAt(1).cam, KEYFRAMES[4].cam);
-  assert.deepEqual(frameAt(0.25).cam, KEYFRAMES[1].cam);
-  assert.equal(frameAt(0.25).section, 1);
+  assert.deepEqual(frameAt(1).cam, KEYFRAMES[L].cam);
+  assert.deepEqual(frameAt(T(1)).cam, KEYFRAMES[1].cam);
+  assert.equal(frameAt(T(1)).section, 1);
+  assert.deepEqual(frameAt(T(4)).cam, KEYFRAMES[4].cam);
+  assert.equal(frameAt(T(4)).section, 4);
 });
 
 test('frameAt interpolates between stops', () => {
-  const y = frameAt(0.125).cam[1];
+  const y = frameAt(T(0.5)).cam[1];
   assert.ok(y > 0 && y < 11, `y=${y}`);
 });
 
@@ -34,20 +38,21 @@ test('frameAt survives bad input', () => {
 });
 
 test('snapFrame returns nearest keyframe', () => {
-  const f = snapFrame(0.3);
+  const f = snapFrame(T(1.2));
   assert.equal(f.section, 1);
   assert.deepEqual(f.cam, KEYFRAMES[1].cam);
 });
 
 test('local progress runs 0..1 inside a section', () => {
-  assert.ok(frameAt(0.5).local >= 0 && frameAt(0.5).local <= 1);
+  assert.ok(frameAt(T(2)).local >= 0 && frameAt(T(2)).local <= 1);
 });
 
 test('glow wakes only for the close-up section', () => {
-  assert.equal(frameAt(0.75).glow, 1);
+  assert.equal(frameAt(T(3)).glow, 1);
   assert.equal(frameAt(0).glow, 0);
-  assert.ok(frameAt(0.7).glow > 0 && frameAt(0.7).glow < 1);
-  assert.equal(snapFrame(0.8).glow, 1);
+  assert.equal(frameAt(T(4)).glow, 0);
+  assert.ok(frameAt(T(2.8)).glow > 0 && frameAt(T(2.8)).glow < 1);
+  assert.equal(snapFrame(T(3.2)).glow, 1);
 });
 
 // ---- Morph: brain (0) → career poses 1, 2, 3 in the work section → brain.
@@ -56,18 +61,20 @@ const GLOBE = 4;
 const weights = (m) => { const w = [0, 0, 0, 0, 0]; w[m.a] += 1 - m.k; w[m.b] += m.k; return w; };
 
 test('brain between the globe opening and the career poses, and for the close-up', () => {
-  for (const pos of [0.65, 1, 3, 3.3]) assert.deepEqual(weights(at(pos).morph), [1, 0, 0, 0, 0], `pos ${pos}`);
+  for (const pos of [0.65, 1, 3, 3.3, 4]) assert.deepEqual(weights(at(pos).morph), [1, 0, 0, 0, 0], `pos ${pos}`);
 });
 
 test('starts and ends as a snow globe', () => {
   assert.deepEqual(weights(at(0).morph), [0, 0, 0, 0, 1]);
   assert.deepEqual(weights(at(0.1).morph), [0, 0, 0, 0, 1]);
-  assert.deepEqual(weights(at(4).morph), [0, 0, 0, 0, 1]);
+  assert.deepEqual(weights(at(L).morph), [0, 0, 0, 0, 1]);
 });
 
 test('scrolling shakes the globe, then the brain comes out', () => {
   assert.equal(at(0).shake, 0);
   assert.ok(at(0.25).shake > 0.8, `shake ${at(0.25).shake}`);
+  assert.deepEqual(weights(at(0.22).morph), [0, 0, 0, 0, 1], 'the glass holds until the shake peaks');
+  assert.ok(at(0.14).shake > 0.95, 'full shake while the globe is still closed');
   assert.ok(at(0.3).morph.b === 0 && at(0.3).morph.k > 0 && at(0.3).morph.k < 1, 'globe opening into the brain');
   assert.deepEqual(weights(at(0.45).morph), [1, 0, 0, 0, 0], 'brain out while the intro is still pinned');
   assert.equal(at(0.65).shake, 0);
@@ -110,19 +117,21 @@ test('poses are whole (not split into clusters) while they show', () => {
 });
 
 test('reduced motion snaps to the pose for the role', () => {
-  const f = snapFrame(mid(1) / 4);
+  const f = snapFrame(T(mid(1)));
   assert.deepEqual(weights(f.morph), [0, 0, 1, 0, 0]);
   assert.equal(f.spread, 0);
 });
 
 test('reduced motion: snapped frames hold keyframe spread, and the role pose in work', () => {
-  assert.equal(snapFrame(0.3).spread, 1);       // top view, fully open
-  assert.equal(snapFrame(0.7).spread, 1);       // close-up
-  assert.deepEqual(weights(snapFrame(0.7).morph), [1, 0, 0, 0, 0]);
-  assert.deepEqual(weights(snapFrame(mid(0) / 4).morph), [0, 1, 0, 0, 0]); // first role
+  assert.equal(snapFrame(T(1.2)).spread, 1);       // top view, fully open
+  assert.equal(snapFrame(T(2.8)).spread, 1);       // close-up
+  assert.deepEqual(weights(snapFrame(T(2.8)).morph), [1, 0, 0, 0, 0]);
+  assert.equal(snapFrame(T(4)).spread, 0);         // proof: the whole brain
+  assert.deepEqual(weights(snapFrame(T(4)).morph), [1, 0, 0, 0, 0]);
+  assert.deepEqual(weights(snapFrame(T(mid(0))).morph), [0, 1, 0, 0, 0]); // first role
   assert.deepEqual(weights(snapFrame(0).morph), [0, 0, 0, 0, 1]); // globe at the top
   assert.deepEqual(weights(snapFrame(1).morph), [0, 0, 0, 0, 1]); // and at contact
-  assert.equal(snapFrame(mid(0) / 4).role, 0);
+  assert.equal(snapFrame(T(mid(0))).role, 0);
 });
 
 test('camera holds the work view for all three poses', () => {
@@ -141,4 +150,23 @@ test('camera never jumps', () => {
     assert.ok(d < 0.15, `camera jump ${d} at t=${i / 4000}`);
     prev = c;
   }
+});
+
+test('scroll stops: one per moment, in order', () => {
+  assert.equal(STOPS.length, 7);
+  for (let i = 1; i < STOPS.length; i++) assert.ok(STOPS[i] > STOPS[i - 1]);
+  // each career stop shows its own role
+  assert.deepEqual(STOPS.slice(2, 5).map((s) => at(s).role), [0, 1, 2]);
+  assert.deepEqual(weights(at(STOPS[0]).morph), [1, 0, 0, 0, 0], 'first stop: the brain is out');
+});
+
+test('crossedStop: the first stop passed, either way, never the one you sit on', () => {
+  assert.equal(crossedStop(0, 0.4), null);
+  assert.equal(crossedStop(0.4, 0.6), 0.5);
+  assert.equal(crossedStop(0.4, 3.5), 0.5, 'a fast flick stops at the first one');
+  assert.equal(crossedStop(3.5, 0.4), 3, 'going up stops at the nearest above');
+  assert.equal(crossedStop(1, 1.2), null, 'leaving a stop does not hold again');
+  assert.equal(crossedStop(1, 0.9), null);
+  assert.equal(crossedStop(0.9, 1), 1);
+  assert.equal(crossedStop(NaN, 1), null);
 });

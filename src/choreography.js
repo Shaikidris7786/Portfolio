@@ -12,6 +12,8 @@ export const KEYFRAMES = [
   { id: 'work',    cam: [2.6, 0.5, 9.5], target: [2.6, -0.1, 0], spread: 0, focus: -1, glow: 0 },
   // Close-up on a single node.
   { id: 'how',     cam: [3.6, 0.4, 1.4], target: [3.5, 0, 0], spread: 1,   focus: 0,  glow: 1 },
+  // Proof: the brain whole again, on the right of the results card.
+  { id: 'proof',   cam: [-5.3, 1.2, 13], target: [-4.9, 0.1, 0], spread: 0, focus: -1, glow: 0 },
   // Pull far back: small and calm.
   { id: 'contact', cam: [0, 2, 24],      target: [0, -6, 0],   spread: 0,   focus: -1, glow: 0 },
 ];
@@ -20,8 +22,8 @@ const LAST = KEYFRAMES.length - 1;
 
 // Spread (how far the brain is split into clusters), by section position:
 // open for the top view, closed while the career poses show, open again for
-// the close-up, closed for contact.
-const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [2.7, 0], [3, 1], [4, 0]];
+// the close-up, closed for the proof and contact.
+const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [2.7, 0], [3, 1], [3.85, 0], [5, 0]];
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : v === Infinity ? 1 : 0);
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -54,9 +56,9 @@ export const GLOBE = 4;
 // The page opens on a snow globe; scrolling shakes it (SHAKE_*) and the brain
 // bursts out (GLOBE_OPEN). On the contact screen the brain settles back into
 // the globe (GLOBE_CLOSE).
-const GLOBE_OPEN = [0.2, 0.4]; // the intro is tall and pinned until about 0.55
-const GLOBE_CLOSE = [3.4, 3.9];
-const SHAKE_UP = [0.04, 0.14], SHAKE_DOWN = [0.24, 0.36];
+const GLOBE_OPEN = [0.25, 0.43]; // after the shake peaks; the intro is pinned until about 0.55
+const GLOBE_CLOSE = [4.4, 4.9];
+const SHAKE_UP = [0.04, 0.12], SHAKE_DOWN = [0.27, 0.36];
 
 function shakeAt(pos) {
   if (pos <= SHAKE_UP[0] || pos >= SHAKE_DOWN[1]) return 0;
@@ -88,7 +90,7 @@ function morphAt(pos) {
 
 // Camera timeline: [section position, keyframe index]. The camera reaches the
 // work view before the first pose shows and holds it through all three.
-const CAMERA = [[0, 0], [0.6, 0], [1, 1], [1.9, 2], [2.72, 2], [3, 3], [4, 4]];
+const CAMERA = [[0, 0], [0.6, 0], [1, 1], [1.9, 2], [2.72, 2], [3, 3], [4, 4], [5, 5]];
 function cameraAt(pos) {
   for (let i = 1; i < CAMERA.length; i++) {
     const [p0, k0] = CAMERA[i - 1], [p1, k1] = CAMERA[i];
@@ -144,4 +146,20 @@ export function snapFrame(t) {
   f.morph = f.role >= 0 ? { a: f.role + 1, b: f.role + 1, k: 0 } : morphAt(i);
   f.shake = 0;
   return f;
+}
+
+// Scroll stops: where the page pauses briefly so each moment lands. In
+// section positions: the brain out of the globe, the top view, each career
+// pose, the close-up and the proof.
+const [WS, WE] = WORK_BAND;
+export const STOPS = [0.5, 1, WS + (WE - WS) / 6, WS + (WE - WS) / 2, WS + (WE - WS) * 5 / 6, 3, 4];
+
+// The first stop passed when scrolling from section position `from` to `to`
+// (either direction), or null. A stop you are sitting on is not passed again.
+export function crossedStop(from, to, stops = STOPS) {
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from === to) return null;
+  const down = to > from;
+  const passed = stops.filter((s) => (down ? s > from && s <= to : s < from && s >= to));
+  if (!passed.length) return null;
+  return down ? Math.min(...passed) : Math.max(...passed);
 }

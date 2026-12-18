@@ -287,10 +287,13 @@ export function makeGlobe(brain) {
       p = [C[0] + (d[0] / l) * R, C[1] + Math.abs(d[1] / l) * R, C[2] + (d[2] / l) * R];
     } else if (pick < 86) {
       kind[i] = 2;
-      const a = r() * Math.PI * 2, h = r();
-      const top = r() < 0.3; // some points on the top rim, the rest on the side
-      const y = top ? baseTop : baseBottom + h * (baseTop - baseBottom);
-      const rad = top ? baseRadius[0] * Math.sqrt(0.6 + 0.4 * h) : baseRadius[1] + (baseRadius[0] - baseRadius[1]) * h;
+      // The base: neat rings stacked up its side, densest at the top and
+      // bottom edges, so it reads as a solid turned base and not as snow.
+      const RINGS = [0, 0, 0.25, 0.5, 0.75, 1, 1, 1];
+      const h = RINGS[Math.floor(r() * RINGS.length)];
+      const a = r() * Math.PI * 2;
+      const y = baseBottom + h * (baseTop - baseBottom);
+      const rad = baseRadius[1] + (baseRadius[0] - baseRadius[1]) * h;
       p = [Math.cos(a) * rad, y, Math.sin(a) * rad];
     } else {
       kind[i] = 3;
@@ -305,6 +308,45 @@ export function makeGlobe(brain) {
 }
 
 // A UV sphere for the glass hologram.
+// Snow moved by the shake stays inside the glass and above the base.
+export function keepSnowInside(p, j) {
+  const { center: C, radius: R, baseTop } = GLOBE_SHAPE;
+  const floor = baseTop + 0.15, rMax = R - 0.2;
+  if (p[j + 1] < floor) p[j + 1] = floor;
+  const dx = p[j] - C[0], dy = p[j + 1] - C[1], dz = p[j + 2] - C[2];
+  const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (d > rMax) {
+    const k = rMax / d;
+    p[j] = C[0] + dx * k; p[j + 1] = C[1] + dy * k; p[j + 2] = C[2] + dz * k;
+  }
+}
+
+// A cone frustum (the globe's base): side wall plus a top cap.
+export function makeFrustum(rTop, rBottom, yTop, yBottom, seg) {
+  const positions = [], normals = [], indices = [];
+  const slope = (rBottom - rTop) / (yTop - yBottom);
+  const nl = Math.hypot(1, slope);
+  for (const [y, r] of [[yTop, rTop], [yBottom, rBottom]]) {
+    for (let s = 0; s <= seg; s++) {
+      const a = (s / seg) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+      positions.push(c * r, y, sn * r);
+      normals.push(c / nl, slope / nl, sn / nl);
+    }
+  }
+  for (let s = 0; s < seg; s++) {
+    const a = s, b = s + seg + 1;
+    indices.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const centre = positions.length / 3;
+  positions.push(0, yTop, 0); normals.push(0, 1, 0);
+  for (let s = 0; s <= seg; s++) {
+    const a = (s / seg) * Math.PI * 2;
+    positions.push(Math.cos(a) * rTop, yTop, Math.sin(a) * rTop); normals.push(0, 1, 0);
+  }
+  for (let s = 0; s < seg; s++) indices.push(centre, centre + 2 + s, centre + 1 + s);
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint16Array(indices) };
+}
+
 export function makeSphere(radius, wSeg, hSeg) {
   const positions = [], normals = [], indices = [];
   for (let y = 0; y <= hSeg; y++) {
@@ -430,6 +472,19 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
   }));
   glass.position.fromArray(GLOBE_SHAPE.center);
   group.add(glass);
+  // ...standing on a solid, rim-lit base.
+  const { baseTop: bt, baseBottom: bb, baseRadius: br } = GLOBE_SHAPE;
+  const stand = makeFrustum(br[0], br[1], bt, bb, 48);
+  const standGeo = new THREE.BufferGeometry();
+  standGeo.setAttribute('position', new THREE.BufferAttribute(stand.positions, 3));
+  standGeo.setAttribute('normal', new THREE.BufferAttribute(stand.normals, 3));
+  standGeo.setIndex(new THREE.BufferAttribute(stand.indices, 1));
+  const base3d = new THREE.Mesh(standGeo, new THREE.ShaderMaterial({
+    vertexShader: SHELL_VERT, fragmentShader: SHELL_FRAG,
+    uniforms: { uOpacity: { value: 0 } },
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  group.add(base3d);
 
   // The single node the close-up camera looks at.
   const heartGeo = new THREE.BufferGeometry();
@@ -476,7 +531,7 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
         globeLive[j] = x * c - z * sn;
         globeLive[j + 2] = x * sn + z * c;
         globeLive[j + 1] += Math.sin(snowSpin * 1.7 + snowPhase[i]) * (0.12 + 0.35 * rattle);
-        if (Math.hypot(globeLive[j], globeLive[j + 1] - C[1], globeLive[j + 2]) > GLOBE_SHAPE.radius - 0.15) globeLive[j + 1] -= 0.3;
+        keepSnowInside(globeLive, j);
       }
     }
     // Blend the shapes for this frame.
@@ -503,7 +558,7 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     const brainW = weights[0], globeW = weights[GLOBE], solidW = brainW + globeW;
     // The brain swings around a three-quarter view; the poses mostly face you.
     const swing = Math.sin(time * 0.16);
-    const angle = reducedMotion ? 0.45 * solidW : solidW * (0.45 + swing * 0.75) + (1 - solidW) * swing * 0.3;
+    const angle = reducedMotion ? 0.45 * solidW : solidW * (0.45 + swing * 0.75) + (1 - solidW) * swing * 0.18;
     const ca = Math.cos(angle), sa = Math.sin(angle);
     const s = frame.spread;
 
@@ -560,6 +615,8 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     // The glass shows only while it is a globe.
     glass.material.uniforms.uOpacity.value = 0.7 * globeW ** 2;
     glass.visible = globeW > 0.01;
+    base3d.material.uniforms.uOpacity.value = 0.55 * globeW ** 2;
+    base3d.visible = glass.visible;
     // Depth dimming only makes sense while it is one closed brain.
     points.material.uniforms.uDepthFade.value = lines.material.uniforms.uDepthFade.value = (1 - s) * (0.4 + 0.6 * solidW);
 

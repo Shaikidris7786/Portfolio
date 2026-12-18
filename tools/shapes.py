@@ -24,13 +24,14 @@ import struct
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Quaternion, Vector
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ASSETS = os.path.abspath(ARGS[0] if ARGS else "assets")
 RENDER_DIR = ARGS[ARGS.index("--render") + 1] if "--render" in ARGS else None
 SEED = 11
-FIT_HEIGHT, FIT_WIDTH = 4.6, 5.4  # every pose is scaled to fit this box, centred
+FIT_HEIGHT, FIT_WIDTH = 4.6, 4.4  # every pose is scaled to fit this box, centred
+EDGE_WIDTH = 0.16  # an edge-sampled prop counts as a strip this wide when sharing points
 
 
 def V(x, y, z):
@@ -61,13 +62,16 @@ def ball(c, r, weight=3.0):
     return ob
 
 
-def box(c, size, weight=1.0, rot=None):
+def box(c, size, weight=1.0, rot=None, edges=True):
+    """A block. Props are drawn by their edges only, so they read as crisp
+    wireframes instead of filled clouds."""
     bpy.ops.mesh.primitive_cube_add(size=1, location=c)
     ob = bpy.context.active_object
     ob.scale = size
     if rot is not None:
         ob.rotation_euler = rot
     ob["weight"] = weight
+    ob["edges"] = edges
     return ob
 
 
@@ -94,72 +98,116 @@ def star(c, r, depth=0.16, weight=2.5):
 
 
 def figure(j):
-    """A glowing person from a dict of joints."""
-    segment(j["pelvis"], j["chest"], 0.36)
-    segment(j["chest"], j["neck"], 0.12)
-    ball(j["head"], 0.3)
+    """A glowing person from a dict of joints: slim limbs held clear of the
+    body, so the pose reads as a silhouette."""
+    segment(j["pelvis"], j["chest"], 0.29)
+    segment(j["chest"], j["neck"], 0.09)
+    ball(j["head"], 0.25)
     for s in ("L", "R"):
-        segment(j["shoulder" + s], j["elbow" + s], 0.14)
-        segment(j["elbow" + s], j["hand" + s], 0.12)
-        ball(j["hand" + s], 0.11)
-        segment(j["hip" + s], j["knee" + s], 0.19)
-        segment(j["knee" + s], j["ankle" + s], 0.15)
-        segment(j["ankle" + s], j["toe" + s], 0.1)
-    segment(j["shoulderL"], j["shoulderR"], 0.13)
+        segment(j["shoulder" + s], j["elbow" + s], 0.1)
+        segment(j["elbow" + s], j["hand" + s], 0.085)
+        ball(j["hand" + s], 0.1)
+        segment(j["hip" + s], j["knee" + s], 0.14)
+        segment(j["knee" + s], j["ankle" + s], 0.11)
+        segment(j["ankle" + s], j["toe" + s], 0.075)
+    segment(j["shoulderL"], j["shoulderR"], 0.1)
+
+
+def staircase(x0, steps, tread, rise, depth):
+    """Wireframe stairs rising toward +x from the floor at x0: the zig-zag
+    side profile front and back, and each step's nosing across."""
+    prof = [(x0, 0.0)]
+    for i in range(steps):
+        prof += [(x0 + tread * i, rise * (i + 1)), (x0 + tread * (i + 1), rise * (i + 1))]
+    prof.append((x0 + tread * steps, 0.0))
+    verts, edges = [], []
+    for z in (-depth / 2, depth / 2):
+        base = len(verts)
+        verts += [(x, y, z) for x, y in prof]
+        edges += [(base + k, base + (k + 1) % len(prof)) for k in range(len(prof))]
+    edges += [(k, k + len(prof)) for k in range(len(prof))]  # nosings and corners across
+    me = bpy.data.meshes.new("Stairs")
+    me.from_pydata(verts, edges, [])
+    ob = bpy.data.objects.new("Stairs", me)
+    bpy.context.collection.objects.link(ob)
+    ob["weight"] = 0.8
+    ob["edges"] = True
 
 
 def pose_climb():
-    """Associate: climbing the stairs, walking toward +x, seen from the side."""
-    for i in range(5):  # stairs rising to the right
-        top = -2.3 + 0.45 * (i + 1)
-        box(V(-2.15 + 0.9 * i, (top - 2.3) / 2, 0), (0.9, top + 2.3, 1.0), weight=0.55)
+    """Associate: striding up the stairs toward +x, seen from the side."""
+    staircase(-2.0, 6, 0.7, 0.42, 1.1)
+    # Up on the stairs: trailing foot on the second step (top 0.84,
+    # x -1.3..-0.6), lead foot on the third (top 1.26, x -0.6..0.1).
+    o = V(-0.35, 0.39, 0)
     j = {
-        "pelvis": V(-0.75, 0.25, 0), "chest": V(-0.55, 1.2, 0), "neck": V(-0.47, 1.55, 0), "head": V(-0.4, 1.9, 0),
-        "shoulderL": V(-0.55, 1.35, 0.4), "elbowL": V(-0.2, 0.95, 0.45), "handL": V(0.12, 0.72, 0.42),
-        "shoulderR": V(-0.55, 1.35, -0.4), "elbowR": V(-0.9, 0.95, -0.45), "handR": V(-1.1, 0.6, -0.42),
-        "hipL": V(-0.72, 0.2, 0.2), "kneeL": V(-0.15, -0.3, 0.22), "ankleL": V(-0.3, -1.12, 0.2), "toeL": V(0.0, -1.22, 0.2),
-        "hipR": V(-0.78, 0.2, -0.2), "kneeR": V(-0.75, -0.75, -0.22), "ankleR": V(-1.3, -1.55, -0.2), "toeR": V(-1.0, -1.62, -0.2),
+        "pelvis": V(-0.45, 2.2, 0), "chest": V(-0.28, 3.05, 0), "neck": V(-0.2, 3.36, 0), "head": V(-0.12, 3.66, 0),
+        # Arms swing: far arm forward and up, near arm back.
+        "shoulderL": V(-0.3, 3.05, 0.36), "elbowL": V(-0.72, 2.6, 0.4), "handL": V(-0.98, 2.22, 0.4),
+        "shoulderR": V(-0.3, 3.05, -0.36), "elbowR": V(0.12, 2.68, -0.4), "handR": V(0.5, 2.9, -0.4),
+        "hipL": V(-0.42, 2.15, 0.17), "kneeL": V(0.15, 1.62, 0.18), "ankleL": V(0.02, 0.98, 0.18), "toeL": V(0.3, 0.93, 0.18),
+        "hipR": V(-0.5, 2.15, -0.17), "kneeR": V(-0.62, 1.28, -0.18), "ankleR": V(-0.88, 0.58, -0.18), "toeR": V(-0.64, 0.49, -0.18),
     }
-    figure(j)
+    figure({k: v + o for k, v in j.items()})
 
 
 def pose_build():
-    """Consultant: building a wall, hammer raised, the CSSC Star above."""
-    # A wall facing the viewer, the top row still going up.
-    rows = [(-2.3, 3), (-1.6, 3), (-0.9, 2), (-0.2, 1)]
-    for y0, n in rows:
-        for k in range(n):
-            box(V(1.0 + k * 0.72, y0 + 0.35, 0), (0.7, 0.68, 0.7), weight=0.8)
+    """Consultant: setting a brick on the wall, hammer raised, the CSSC Star above."""
+    # A running-bond wall to the right, its top row still going up.
+    bw, bh, d = 0.72, 0.42, 0.45
+    x0, cols = 0.3, 3
+    for row in range(4):  # full rows, running bond: odd rows start with half bricks
+        edges = [0, 0.5, 1.5, 2.5, 3] if row % 2 else [0, 1, 2, 3]
+        for a, b in zip(edges, edges[1:]):
+            box(V(x0 + bw * (a + b) / 2, bh * (row + 0.5), 0), (bw * (b - a) - 0.03, bh - 0.03, d), weight=0.8)
+    for k in range(2):  # the top row, still going up from the far end
+        box(V(x0 + bw * (cols - 0.5 - k), bh * 4.5, 0), (bw - 0.03, bh - 0.03, d), weight=0.8)
     j = {
-        "pelvis": V(-0.3, -0.2, 0), "chest": V(-0.15, 0.75, 0), "neck": V(-0.1, 1.1, 0), "head": V(-0.06, 1.45, 0),
-        "shoulderL": V(-0.12, 0.95, 0.42), "elbowL": V(0.35, 0.55, 0.55), "handL": V(0.85, 0.62, 0.42),
-        "shoulderR": V(-0.12, 0.95, -0.42), "elbowR": V(0.0, 1.6, -0.5), "handR": V(0.4, 2.0, -0.45),
-        "hipL": V(-0.3, -0.3, 0.2), "kneeL": V(-0.25, -1.25, 0.28), "ankleL": V(-0.4, -2.15, 0.32), "toeL": V(-0.1, -2.25, 0.32),
-        "hipR": V(-0.3, -0.3, -0.2), "kneeR": V(-0.45, -1.25, -0.25), "ankleR": V(-0.6, -2.15, -0.3), "toeR": V(-0.3, -2.25, -0.3),
+        "pelvis": V(-0.55, 1.95, 0), "chest": V(-0.45, 2.85, 0), "neck": V(-0.4, 3.15, 0), "head": V(-0.35, 3.45, 0),
+        # Near hand sets a brick on the top row; far arm swings the hammer up.
+        "shoulderL": V(-0.45, 2.88, 0.36), "elbowL": V(-0.05, 2.45, 0.4), "handL": V(0.4, 2.0, 0.35),
+        "shoulderR": V(-0.45, 2.88, -0.36), "elbowR": V(-0.85, 3.35, -0.4), "handR": V(-0.6, 3.85, -0.4),
+        "hipL": V(-0.5, 1.9, 0.17), "kneeL": V(-0.35, 0.95, 0.2), "ankleL": V(-0.42, 0.06, 0.22), "toeL": V(-0.15, 0.0, 0.22),
+        "hipR": V(-0.6, 1.9, -0.17), "kneeR": V(-0.78, 0.95, -0.2), "ankleR": V(-0.95, 0.06, -0.22), "toeR": V(-0.68, 0.0, -0.22),
     }
     figure(j)
-    segment(V(0.32, 1.9, -0.45), V(0.75, 2.45, -0.45), 0.05, weight=2.0)  # hammer handle
-    box(V(0.8, 2.52, -0.45), (0.22, 0.22, 0.5), weight=2.0, rot=(0, 0, -0.65))  # hammer head
-    star(V(0.6, 3.2, 0), 0.6)
+    box(V(0.62, 1.97, 0.25), (0.5, 0.3, 0.32), weight=1.2)  # the brick in hand, going on the top row
+    segment(V(-0.66, 3.7, -0.4), V(-0.45, 4.3, -0.4), 0.05, weight=2.5)  # hammer handle
+    box(V(-0.42, 4.36, -0.4), (0.5, 0.2, 0.2), weight=2.0, rot=(0, 0, 0.33), edges=False)  # hammer head
+    star(V(1.75, 3.6, 0), 0.55)
 
 
 def pose_flag():
-    """Senior: on top of the finished structure, planting a flag."""
+    """Senior: standing tall on the finished structure, planting a flag."""
+    c = 0.7
     for r, n in enumerate((4, 3, 2)):
         for k in range(n):
-            x = (k - (n - 1) / 2) * 0.75
-            box(V(x, -2.3 + 0.375 + r * 0.75, 0), (0.72, 0.72, 0.72))
-    g = -2.3 + 3 * 0.75  # top of the pile
+            box(V((k - (n - 1) / 2) * c, c * (r + 0.5), 0), (c - 0.03, c - 0.03, c - 0.03), weight=0.8)
+    g = 3 * c  # top of the pile
     j = {
-        "pelvis": V(0, g + 2.0, 0), "chest": V(0, g + 2.95, 0), "neck": V(0, g + 3.3, 0), "head": V(0, g + 3.65, 0),
-        "shoulderL": V(0.42, g + 3.15, 0), "elbowL": V(0.95, g + 2.75, 0.1), "handL": V(1.3, g + 2.4, 0.15),
-        "shoulderR": V(-0.42, g + 3.15, 0), "elbowR": V(-0.75, g + 3.75, 0), "handR": V(-0.85, g + 4.3, 0),
-        "hipL": V(0.2, g + 1.9, 0), "kneeL": V(0.28, g + 0.95, 0.05), "ankleL": V(0.32, g + 0.12, 0), "toeL": V(0.32, g + 0.04, 0.3),
-        "hipR": V(-0.2, g + 1.9, 0), "kneeR": V(-0.28, g + 0.95, 0.05), "ankleR": V(-0.32, g + 0.12, 0), "toeR": V(-0.32, g + 0.04, 0.3),
+        "pelvis": V(0, g + 1.9, 0), "chest": V(0, g + 2.8, 0), "neck": V(0, g + 3.1, 0), "head": V(0, g + 3.4, 0),
+        # One hand grips the flagpole up high, the other fist on the hip.
+        "shoulderR": V(-0.4, g + 2.95, 0), "elbowR": V(-0.72, g + 3.4, 0.05), "handR": V(-0.62, g + 3.95, 0.05),
+        "shoulderL": V(0.4, g + 2.95, 0), "elbowL": V(0.82, g + 2.45, 0.05), "handL": V(0.42, g + 2.05, 0.1),
+        # Feet apart: a steady stance.
+        "hipL": V(0.17, g + 1.85, 0), "kneeL": V(0.3, g + 0.95, 0.05), "ankleL": V(0.36, g + 0.08, 0), "toeL": V(0.36, g + 0.02, 0.28),
+        "hipR": V(-0.17, g + 1.85, 0), "kneeR": V(-0.3, g + 0.95, 0.05), "ankleR": V(-0.36, g + 0.08, 0), "toeR": V(-0.36, g + 0.02, 0.28),
     }
     figure(j)
-    segment(V(-0.85, g + 3.6, 0), V(-0.85, g + 5.4, 0), 0.05, weight=2.0)  # pole
-    box(V(-0.35, g + 5.1, 0), (1.0, 0.6, 0.05), weight=1.5)  # flag
+    segment(V(-0.62, g, 0.05), V(-0.62, g + 4.9, 0.05), 0.045, weight=2.5)  # pole, planted in the top
+    box(V(-1.27, g + 4.45, 0.05), (1.25, 0.8, 0.04), weight=1.0, edges=False)  # the flag, flying out
+    box(V(-1.27, g + 4.45, 0.05), (1.25, 0.8, 0.04), weight=1.6)  # its outline
+
+
+YAW = {1: -0.25, 2: -0.2, 3: 0.0}  # turn side-on poses a little toward the viewer
+
+
+def turn(yaw):
+    """Rotate the whole scene about the vertical axis."""
+    for ob in bpy.context.scene.objects:
+        ob.location = Matrix.Rotation(yaw, 4, "Y") @ ob.location
+        ob.rotation_mode = "QUATERNION"
+        ob.rotation_quaternion = Quaternion((0, 1, 0), yaw) @ ob.rotation_quaternion
 
 
 def sample_scene(count, rng):
@@ -172,6 +220,12 @@ def sample_scene(count, rng):
         me.calc_loop_triangles()
         vs = [ob.matrix_world @ v.co for v in me.vertices]
         w = ob.get("weight", 1.0)
+        if ob.get("edges"):
+            for e in me.edges:
+                a, b = vs[e.vertices[0]], vs[e.vertices[1]]
+                tris.append((a, b, None))
+                weights.append((b - a).length * EDGE_WIDTH * w)
+            continue
         for t in me.loop_triangles:
             a, b, c = (vs[i] for i in t.vertices)
             tris.append((a, b, c))
@@ -179,6 +233,10 @@ def sample_scene(count, rng):
     pts = []
     for k in rng.choices(range(len(tris)), weights=weights, k=count):
         a, b, c = tris[k]
+        if c is None:  # an edge: a point along it, a hair off the line
+            t = rng.random()
+            pts.append(a + (b - a) * t + V(*(rng.gauss(0, 0.012) for _ in range(3))))
+            continue
         r1, r2 = rng.random(), rng.random()
         if r1 + r2 > 1:
             r1, r2 = 1 - r1, 1 - r2
@@ -238,11 +296,13 @@ def main():
     for k, build in enumerate((pose_climb, pose_build, pose_flag), 1):
         clear()
         build()
+        turn(YAW[k])
         if RENDER_DIR:
             os.makedirs(RENDER_DIR, exist_ok=True)
             render(os.path.join(RENDER_DIR, f"pose-{k}.png"))
             clear()
             build()
+            turn(YAW[k])
         pts = sample_scene(n, random.Random(SEED + k))
         rank = morton_rank(pts)
         ordered = [None] * n

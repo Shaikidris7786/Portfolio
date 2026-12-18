@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGlobe, makeSphere, GLOBE_SHAPE, generateNodes } from '../src/agentCore.js';
+import { makeGlobe, makeSphere, makeFrustum, keepSnowInside, GLOBE_SHAPE, generateNodes } from '../src/agentCore.js';
 
 const brain = generateNodes(3000, 7);
 const g = makeGlobe(brain);
@@ -54,5 +54,35 @@ test('makeSphere: unit normals, valid indices', () => {
     assert.ok(Math.abs(l - 1) < 1e-5);
     const r = Math.hypot(s.positions[i * 3], s.positions[i * 3 + 1], s.positions[i * 3 + 2]);
     assert.ok(Math.abs(r - 2) < 1e-5);
+  }
+});
+
+test('keepSnowInside: snow pushed through the glass or into the base comes back inside', () => {
+  const { center: C, radius: R, baseTop } = GLOBE_SHAPE;
+  const p = new Float32Array([5, C[1], 0, 0, C[1] + 9, 0, 0.2, baseTop - 1, 0.1, 0.3, C[1], 0.2]);
+  for (let j = 0; j < p.length; j += 3) keepSnowInside(p, j);
+  for (let j = 0; j < p.length; j += 3) {
+    assert.ok(Math.hypot(p[j] - C[0], p[j + 1] - C[1], p[j + 2] - C[2]) <= R - 0.2 + 1e-6, `snow ${j / 3} outside the glass`);
+    assert.ok(p[j + 1] >= baseTop + 0.15 - 1e-6, `snow ${j / 3} in the base`);
+  }
+  assert.deepEqual([...p.slice(9)].map((v) => +v.toFixed(5)), [0.3, C[1], 0.2], 'snow already inside is left alone');
+});
+
+test('the base is neat rings, not a scatter', () => {
+  const { baseTop, baseBottom } = GLOBE_SHAPE;
+  const ys = new Set();
+  for (let i = 0; i < g.kind.length; i++) if (g.kind[i] === 2) ys.add(g.positions[i * 3 + 1].toFixed(3));
+  assert.ok(ys.size <= 8, `${ys.size} distinct base heights`);
+  for (const y of ys) assert.ok(+y >= baseBottom - 1e-3 && +y <= baseTop + 1e-3, `ring at ${y}`);
+});
+
+test('makeFrustum: unit outward normals, valid indices', () => {
+  const f = makeFrustum(1.8, 2.0, -1.4, -2.1, 32);
+  const n = f.positions.length / 3;
+  assert.ok(f.indices.every((i) => i < n));
+  for (let i = 0; i < n; i++) {
+    const [x, , z] = f.positions.slice(i * 3, i * 3 + 3), [nx, ny, nz] = f.normals.slice(i * 3, i * 3 + 3);
+    assert.ok(Math.abs(Math.hypot(nx, ny, nz) - 1) < 1e-5);
+    assert.ok(nx * x + nz * z >= -1e-6 || ny > 0.5, 'side normals face outward');
   }
 });

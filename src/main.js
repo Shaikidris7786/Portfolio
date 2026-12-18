@@ -1,5 +1,5 @@
 // Wires scroll position to the 3D agent core and reveals the page's content.
-import { KEYFRAMES, scrollProgress, frameAt, snapFrame, GLOBE } from './choreography.js';
+import { KEYFRAMES, scrollProgress, frameAt, snapFrame, GLOBE, crossedStop } from './choreography.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sections = KEYFRAMES.map((k) => document.getElementById(k.id));
@@ -19,6 +19,14 @@ function progress() {
     if (y >= tops[i]) return (i + scrollProgress(y - tops[i], tops[i + 1] - tops[i])) / LAST;
   }
   return 0;
+}
+
+// Scroll position (px) for a section position: the inverse of progress().
+function scrollYFor(pos) {
+  const tops = sections.map((s) => s.offsetTop);
+  tops[LAST] = Math.min(tops[LAST], document.documentElement.scrollHeight - innerHeight);
+  const i = Math.min(LAST - 1, Math.max(0, Math.floor(pos)));
+  return tops[i] + (tops[i + 1] - tops[i]) * (pos - i);
 }
 
 function currentFrame() {
@@ -51,6 +59,56 @@ const io = new IntersectionObserver((entries) => {
 document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
 
 document.getElementById('year').textContent = new Date().getFullYear();
+
+// ---------- Scroll stops ----------
+// When your own scrolling (wheel, touch, keys) passes a key moment, the page
+// settles on it and holds briefly, with a thin bar filling across the top,
+// then lets you carry on. Jumps from the dots or the scrollbar are not held.
+const HOLD_MS = 1600;
+const holdBar = document.createElement('div');
+holdBar.className = 'hold-bar';
+holdBar.setAttribute('aria-hidden', 'true');
+document.body.append(holdBar);
+const stops = { enabled: true, holdingAt: null, holds: 0 };
+let lastInput = -1e9, lastPos = progress() * LAST, holdY = 0, holdUntil = 0;
+const SCROLL_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Spacebar', 'Home', 'End']);
+const userInput = (e) => {
+  if (e.type === 'keydown' && (!SCROLL_KEYS.has(e.key) || e.target.closest?.('input, textarea, [contenteditable]'))) return;
+  if (stops.holdingAt !== null && e.cancelable) { e.preventDefault(); return; } // swallow input while holding
+  lastInput = performance.now();
+};
+addEventListener('wheel', userInput, { passive: false });
+addEventListener('touchmove', userInput, { passive: false });
+addEventListener('keydown', userInput);
+function release() {
+  stops.holdingAt = null;
+  document.body.classList.remove('is-holding');
+  lastPos = progress() * LAST;
+}
+addEventListener('scroll', () => {
+  const now = performance.now();
+  if (stops.holdingAt !== null) {
+    if (now >= holdUntil) release();
+    else if (Math.abs(scrollY - holdY) > 1) scrollTo({ top: holdY, behavior: 'instant' });
+    return;
+  }
+  const pos = progress() * LAST;
+  const byUser = now - lastInput < 400;
+  const stop = stops.enabled && byUser ? crossedStop(lastPos, pos) : null;
+  lastPos = pos;
+  if (stop === null) return;
+  stops.holdingAt = stop;
+  stops.holds++;
+  holdY = Math.round(scrollYFor(stop));
+  holdUntil = now + HOLD_MS;
+  lastPos = stop;
+  scrollTo({ top: holdY, behavior: 'instant' });
+  document.body.classList.remove('is-holding');
+  void holdBar.offsetWidth; // restart the bar's fill
+  document.body.classList.add('is-holding');
+  setTimeout(() => { if (stops.holdingAt === stop) release(); }, HOLD_MS);
+}, { passive: true });
+window.__stops = stops;
 
 // ---------- 3D ----------
 async function start3D() {
@@ -134,6 +192,10 @@ async function start3D() {
       const w = Math.max(0, 1 - Math.abs(pos - 1));
       wantCam.x += 2.4 * w;
       wantTarget.x += 2.4 * w;
+      // Same for the proof stop: the brain sits above the card, centred.
+      const wp = Math.max(0, 1 - Math.abs(pos - 4));
+      wantCam.x += 5.3 * wp;
+      wantTarget.x += 4.9 * wp;
       // Career poses: centre the figure, raise it above the pinned card, pull back.
       const p = Math.min(1, Math.max(0, Math.min((pos - 1.5) / 0.4, (3 - pos) / 0.28)));
       wantCam.x -= 2.6 * p;

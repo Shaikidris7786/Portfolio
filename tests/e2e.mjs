@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const SHOTS = process.argv[2] || null;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
-const SECTIONS = ['hero', 'what', 'work', 'how', 'contact'];
+const SECTIONS = ['hero', 'what', 'work', 'how', 'proof', 'contact'];
 
 const server = http.createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -192,6 +192,48 @@ await check('contact: real email and LinkedIn, shake headline', async () => {
   await ctx.close();
 });
 
+await check('proof: numbers, projects and a résumé that downloads', async () => {
+  const { ctx, page, errors } = await open({ acceptDownloads: true });
+  await scrollTo(page, 'proof');
+  const text = await page.locator('#proof').innerText();
+  for (const want of [/\$3\.5M/, /95%/, /AI daily briefing agent/, /200K/]) assert.match(text, want);
+  const btn = page.locator('#proof a.btn[download]');
+  assert.equal(await btn.count(), 1);
+  const [dl] = await Promise.all([page.waitForEvent('download'), btn.click()]);
+  assert.equal(dl.suggestedFilename(), 'Shaik_Idris_Resume.pdf');
+  const head = (await readFile(await dl.path())).subarray(0, 5).toString();
+  assert.equal(head, '%PDF-', 'not a PDF');
+  assert.equal(await page.locator('#contact a[href="assets/Shaik_Idris_Resume.pdf"]').count(), 1, 'résumé link in contact');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('scroll stops: wheel scrolling pauses on each moment, dot jumps do not', async () => {
+  const { ctx, page, errors } = await open();
+  await page.mouse.move(640, 400);
+  const holds = () => page.evaluate(() => window.__stops.holds);
+  for (let i = 0; i < 40 && (await holds()) === 0; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(60); }
+  assert.equal(await holds(), 1, 'held once');
+  const at = await page.evaluate(() => window.__stops.holdingAt);
+  assert.equal(at, 0.5, 'first stop: the brain out of the globe');
+  const y0 = await page.evaluate(() => scrollY);
+  for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 200); await page.waitForTimeout(80); }
+  assert.ok(Math.abs((await page.evaluate(() => scrollY)) - y0) <= 2, 'stays put while holding');
+  assert.ok(await page.evaluate(() => document.body.classList.contains('is-holding')), 'hold bar shows');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => window.__stops.holdingAt), null, 'released');
+  for (let i = 0; i < 40 && (await holds()) === 1; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(60); }
+  assert.equal(await page.evaluate(() => window.__stops.holdingAt), 1, 'next stop: the top view');
+  await page.waitForTimeout(1800);
+  const before = await holds();
+  await page.click('.dots a[data-for="contact"]');
+  await page.waitForTimeout(2500);
+  assert.equal(await holds(), before, 'dot jump is not held');
+  assert.equal(await page.evaluate(() => document.body.dataset.section), 'contact');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await check('tap the brain to shake it', async () => {
   const { ctx, page, errors } = await open();
   assert.equal(await page.evaluate(() => window.__portfolio.core.shakeLevel()), 0);
@@ -227,7 +269,7 @@ await check('work section: brain morphs into one career pose per role', async ()
   const { ctx, page, errors } = await open();
   assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 5, 'brain + 3 poses + globe');
   const goto = (pos) => page.evaluate(async (pos) => {
-    const tops = ['hero', 'what', 'work', 'how', 'contact'].map((id) => document.getElementById(id).offsetTop);
+    const tops = ['hero', 'what', 'work', 'how', 'proof', 'contact'].map((id) => document.getElementById(id).offsetTop);
     const i = Math.floor(pos), f = pos - i;
     scrollTo(0, tops[i] + (tops[i + 1] - tops[i]) * f);
   }, pos);
@@ -255,8 +297,8 @@ await check('opens on a snow globe; scrolling shakes it and the brain comes out'
   const { ctx, page, errors } = await open();
   const w = () => page.evaluate(() => window.__portfolio.core.morphWeights());
   const goto = (pos) => page.evaluate((pos) => {
-    const tops = ['hero', 'what', 'work', 'how', 'contact'].map((id) => document.getElementById(id).offsetTop);
-    const i = Math.min(3, Math.floor(pos));
+    const tops = ['hero', 'what', 'work', 'how', 'proof', 'contact'].map((id) => document.getElementById(id).offsetTop);
+    const i = Math.min(tops.length - 2, Math.floor(pos));
     scrollTo(0, tops[i] + (tops[i + 1] - tops[i]) * (pos - i));
   }, pos);
   assert.ok((await w())[4] > 0.99, 'globe first');
@@ -278,7 +320,7 @@ await check('opens on a snow globe; scrolling shakes it and the brain comes out'
   const tag = await page.locator('.tagline .t-brain').boundingBox();
   assert.ok(tag && tag.y > 0 && tag.y < 800, 'tagline still pinned on screen');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-3-brain.png` });
-  await goto(4);
+  await goto(5);
   await page.waitForTimeout(1200);
   assert.ok((await w())[4] > 0.99, 'back into the globe at contact');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-9-contact.png` });
