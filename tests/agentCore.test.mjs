@@ -32,3 +32,11 @@ test('three cluster centres, first matches the work/how camera target', () => {
   assert.equal(c.length, 3);
   assert.deepEqual(c[0], [3.5, 0, 0]);
 });
+
+test('capped edges are spread over the whole sphere, not just the top', () => {
+  const nodes = generateNodes(900, 7);
+  const e = buildEdges(nodes, 0.55, 1400);
+  let top = 0, bottom = 0;
+  for (let i = 0; i < e.length; i += 2) (nodes[e[i] * 3 + 1] > 0 ? top++ : bottom++);
+  assert.ok(bottom > top * 0.6, `top ${top} bottom ${bottom}`);
+});

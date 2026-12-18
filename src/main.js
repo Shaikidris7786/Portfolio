@@ -1,0 +1,154 @@
+// Wires scroll position to the 3D agent core and reveals the page's content.
+import { KEYFRAMES, scrollProgress, frameAt, snapFrame } from './choreography.js';
+import { clusterCenters } from './agentCore.js';
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sections = KEYFRAMES.map((k) => document.getElementById(k.id));
+const LAST = sections.length - 1;
+const WORK = KEYFRAMES.findIndex((k) => k.id === 'work');
+const WORK_ORDER = [1, 2, 0]; // cluster per role, oldest first; ends on 0, which the close-up visits
+const roles = [...document.querySelectorAll('.role')];
+const dots = [...document.querySelectorAll('.dots a')];
+
+// Scroll progress 0..1, piecewise per section so taller sections (phones)
+// still line up with their camera stop.
+function progress() {
+  const y = scrollY;
+  const tops = sections.map((s) => s.offsetTop);
+  const maxScroll = document.documentElement.scrollHeight - innerHeight;
+  tops[LAST] = Math.min(tops[LAST], maxScroll);
+  if (y >= tops[LAST]) return 1;
+  for (let i = LAST - 1; i >= 0; i--) {
+    if (y >= tops[i]) return (i + scrollProgress(y - tops[i], tops[i + 1] - tops[i])) / LAST;
+  }
+  return 0;
+}
+
+function currentFrame() {
+  const t = progress();
+  const f = reducedMotion ? snapFrame(t) : frameAt(t);
+  if (f.section === WORK) f.focus = WORK_ORDER[Math.min(2, Math.floor(f.local * 3))];
+  return f;
+}
+
+// ---------- Page state (works with or without WebGL) ----------
+let lastSection = '';
+function syncPage(f) {
+  const id = KEYFRAMES[f.section].id;
+  if (id !== lastSection) {
+    lastSection = id;
+    document.body.dataset.section = id;
+    dots.forEach((d) => d.classList.toggle('is-active', d.dataset.for === id));
+  }
+  roles.forEach((r) => r.classList.toggle('is-active', f.section === WORK && Number(r.dataset.cluster) === f.focus));
+}
+
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-visible'); io.unobserve(e.target); }
+}, { threshold: 0.15 });
+document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+
+document.getElementById('year').textContent = new Date().getFullYear();
+
+// ---------- 3D ----------
+async function start3D() {
+  const canvas = document.getElementById('scene');
+  const THREE = await import('../vendor/three.min.js');
+  const { createAgentCore } = await import('./agentCore.js');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const pixelRatio = () => Math.min(devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(pixelRatio());
+  renderer.setSize(innerWidth, innerHeight, false);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 100);
+
+  const small = innerWidth < 768;
+  const nodeCount = small ? 350 : 900;
+  const core = createAgentCore(THREE, { nodeCount, maxEdges: small ? 500 : 1400, reducedMotion, pixelRatio: pixelRatio() });
+  scene.add(core.group);
+
+  const centers = clusterCenters();
+  const mouse = { x: 0, y: 0 };
+  if (!reducedMotion) {
+    addEventListener('pointermove', (e) => {
+      mouse.x = (e.clientX / innerWidth) * 2 - 1;
+      mouse.y = (e.clientY / innerHeight) * 2 - 1;
+    }, { passive: true });
+  }
+
+  function onResize() {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(pixelRatio());
+    renderer.setSize(innerWidth, innerHeight, false);
+    core.setPixelRatio(pixelRatio());
+  }
+  addEventListener('resize', onResize);
+
+  // Where the camera wants to be for frame f.
+  const wantCam = new THREE.Vector3();
+  const wantTarget = new THREE.Vector3();
+  const lookAt = new THREE.Vector3();
+  function desired(f) {
+    wantCam.fromArray(f.cam);
+    wantTarget.fromArray(f.target);
+    // In the work section, travel to each role's cluster: another "peak".
+    if (f.section === WORK && !reducedMotion) {
+      const d = Math.abs(progress() * LAST - WORK);
+      const w = Math.min(1, Math.max(0, (0.5 - d) * 6));
+      const shift = new THREE.Vector3().fromArray(centers[f.focus]).sub(new THREE.Vector3().fromArray(centers[0])).multiplyScalar(w);
+      wantCam.add(shift);
+      wantTarget.add(shift);
+    }
+    // Narrow screens: back the camera off so the core still fits.
+    const fit = Math.max(1, 0.75 / camera.aspect);
+    if (fit > 1) wantCam.sub(wantTarget).multiplyScalar(fit).add(wantTarget);
+  }
+
+  let first = true;
+  const clock = { start: performance.now() };
+  function tick(now) {
+    const f = currentFrame();
+    syncPage(f);
+    desired(f);
+    if (reducedMotion || first) {
+      camera.position.copy(wantCam);
+      lookAt.copy(wantTarget);
+      first = false;
+    } else {
+      wantCam.x += mouse.x * 0.3;
+      wantCam.y -= mouse.y * 0.3;
+      camera.position.lerp(wantCam, 0.08);
+      lookAt.lerp(wantTarget, 0.08);
+    }
+    camera.lookAt(lookAt);
+    core.update((now - clock.start) / 1000, f);
+    renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  window.__portfolio = { camera, renderer, nodeCount, progress, frame: currentFrame };
+}
+
+function fallback(err) {
+  document.documentElement.classList.add('no-webgl');
+  if (err) console.warn('3D scene unavailable, showing static background.', err);
+  const onScroll = () => syncPage(currentFrame());
+  addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  window.__portfolio = { progress, frame: currentFrame };
+}
+
+function webglAvailable() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch { return false; }
+}
+
+syncPage(currentFrame());
+if (webglAvailable()) start3D().catch(fallback);
+else fallback();

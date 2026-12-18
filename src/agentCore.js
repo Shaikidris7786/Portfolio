@@ -45,19 +45,26 @@ export function clusterCenters() {
 export function buildEdges(nodes, maxDist, maxEdges) {
   const n = nodes.length / 3;
   const max2 = maxDist * maxDist;
-  const pairs = [];
-  for (let i = 0; i < n && pairs.length < maxEdges * 2; i++) {
+  const all = [];
+  for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       const dx = nodes[i * 3] - nodes[j * 3];
       const dy = nodes[i * 3 + 1] - nodes[j * 3 + 1];
       const dz = nodes[i * 3 + 2] - nodes[j * 3 + 2];
-      if (dx * dx + dy * dy + dz * dz < max2) {
-        pairs.push(i, j);
-        if (pairs.length >= maxEdges * 2) break;
-      }
+      if (dx * dx + dy * dy + dz * dz < max2) all.push(i, j);
     }
   }
-  return Uint16Array.from(pairs);
+  const total = all.length / 2;
+  if (total <= maxEdges) return Uint16Array.from(all);
+  // Take an even stride through all candidates so the cap thins the whole
+  // sphere instead of keeping only the first (top) nodes.
+  const out = new Uint16Array(maxEdges * 2);
+  for (let k = 0; k < maxEdges; k++) {
+    const e = Math.floor((k * total) / maxEdges);
+    out[k * 2] = all[e * 2];
+    out[k * 2 + 1] = all[e * 2 + 1];
+  }
+  return out;
 }
 
 // Which group a node joins when the core opens: -1 hub, else cluster index
@@ -86,10 +93,12 @@ const VERT = /* glsl */ `
   attribute vec3 aColor;
   varying vec3 vColor;
   uniform float uPixelRatio;
+  uniform float uMaxSize;
   void main() {
     vColor = aColor;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = aSize * uPixelRatio * (60.0 / -mv.z);
+    // Clamp so nodes near the close-up camera don't turn into giant blobs.
+    gl_PointSize = min(aSize * (60.0 / -mv.z), uMaxSize) * uPixelRatio;
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -99,15 +108,35 @@ const FRAG = /* glsl */ `
     float d = length(gl_PointCoord - 0.5);
     float a = smoothstep(0.5, 0.0, d);
     a = a * a + smoothstep(0.12, 0.0, d);
-    gl_FragColor = vec4(vColor * a, 1.0);
+    if (a < 0.01) discard;
+    // Colour in rgb, coverage in alpha: the canvas is transparent, so an
+    // opaque alpha here would paint black squares over the page behind it.
+    gl_FragColor = vec4(vColor, min(a, 1.0));
   }
 `;
 
-function glowMaterial(THREE, pixelRatio) {
+const LINE_VERT = /* glsl */ `
+  attribute vec3 aColor;
+  varying vec3 vColor;
+  void main() {
+    vColor = aColor;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const LINE_FRAG = /* glsl */ `
+  varying vec3 vColor;
+  void main() {
+    float a = max(vColor.r, max(vColor.g, vColor.b));
+    if (a < 0.005) discard;
+    gl_FragColor = vec4(vColor / a, a);
+  }
+`;
+
+function glowMaterial(THREE, pixelRatio, maxSize = 22) {
   return new THREE.ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
-    uniforms: { uPixelRatio: { value: pixelRatio } },
+    uniforms: { uPixelRatio: { value: pixelRatio }, uMaxSize: { value: maxSize } },
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     transparent: true,
@@ -155,9 +184,10 @@ export function createAgentCore(THREE, { nodeCount = 900, maxEdges = 1400, reduc
   const edgeCol = new Float32Array(edgeCount * 6);
   const edgeGeo = new THREE.BufferGeometry();
   edgeGeo.setAttribute('position', new THREE.BufferAttribute(edgePos, 3));
-  edgeGeo.setAttribute('color', new THREE.BufferAttribute(edgeCol, 3));
-  const lines = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({
-    vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+  edgeGeo.setAttribute('aColor', new THREE.BufferAttribute(edgeCol, 3));
+  const lines = new THREE.LineSegments(edgeGeo, new THREE.ShaderMaterial({
+    vertexShader: LINE_VERT, fragmentShader: LINE_FRAG,
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
   }));
   lines.frustumCulled = false;
   group.add(lines);
@@ -182,7 +212,7 @@ export function createAgentCore(THREE, { nodeCount = 900, maxEdges = 1400, reduc
   heartGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(centers[0]), 3));
   heartGeo.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array([0.6, 0.95, 1]), 3));
   heartGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array([0]), 1));
-  const heart = new THREE.Points(heartGeo, glowMaterial(THREE, pixelRatio));
+  const heart = new THREE.Points(heartGeo, glowMaterial(THREE, pixelRatio, 220));
   heart.frustumCulled = false;
   group.add(heart);
 
@@ -211,7 +241,7 @@ export function createAgentCore(THREE, { nodeCount = 900, maxEdges = 1400, reduc
       pos[j] = bx + (c[0] + lx - bx) * s;
       pos[j + 1] = base[j + 1] + (c[1] + local[j + 1] - base[j + 1]) * s;
       pos[j + 2] = bz + (c[2] + lz - bz) * s;
-      const boost = g === -1 ? 0.8 : 0.7 + focusLevel[g] * 1.3 - (frame.focus >= 0 && frame.focus !== g ? 0.35 : 0);
+      const boost = (g === -1 ? 0.75 : 0.7 + focusLevel[g] * 0.6 - (frame.focus >= 0 && frame.focus !== g ? 0.3 : 0)) * (1 - (frame.glow ?? 0) * 0.45);
       col[j] = baseColor[j] * boost;
       col[j + 1] = baseColor[j + 1] * boost;
       col[j + 2] = baseColor[j + 2] * boost;
@@ -231,7 +261,7 @@ export function createAgentCore(THREE, { nodeCount = 900, maxEdges = 1400, reduc
       }
     }
     edgeGeo.attributes.position.needsUpdate = true;
-    edgeGeo.attributes.color.needsUpdate = true;
+    edgeGeo.attributes.aColor.needsUpdate = true;
 
     for (let p = 0; p < pulseCount; p++) {
       const P = pulses[p];

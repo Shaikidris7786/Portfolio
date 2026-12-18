@@ -1,0 +1,137 @@
+// Smoke tests in a real browser. Serves the repo on a free port, drives the
+// page with Playwright (preinstalled), and saves a screenshot per section.
+// Usage: node tests/e2e.mjs [screenshotDir]
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { join, extname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
+const SHOTS = process.argv[2] || null;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
+const SECTIONS = ['hero', 'what', 'work', 'how', 'contact'];
+
+const server = http.createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const file = join(ROOT, path === '/' ? 'index.html' : path);
+  if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
+  try {
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }).end(body);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise((r) => server.listen(0, r));
+const URL_ = `http://127.0.0.1:${server.address().port}/`;
+
+const browser = await chromium.launch();
+let failures = 0;
+
+async function open(opts = {}, init) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...opts });
+  const page = await ctx.newPage();
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  if (init) await page.addInitScript(init);
+  await page.goto(URL_);
+  await page.waitForTimeout(400);
+  return { ctx, page, errors };
+}
+
+async function scrollTo(page, id) {
+  await page.evaluate((id) => document.getElementById(id).scrollIntoView({ behavior: 'instant', block: 'start' }), id);
+  await page.waitForTimeout(1500);
+}
+
+async function check(name, fn) {
+  try { await fn(); console.log(`ok - ${name}`); }
+  catch (e) { failures++; console.log(`not ok - ${name}\n  ${e.message.split('\n').join('\n  ')}`); }
+}
+
+await check('desktop: renders, tracks sections, reveals content', async () => {
+  const { ctx, page, errors } = await open();
+  const box = await page.locator('canvas').boundingBox();
+  assert.ok(box && box.width === 1280 && box.height === 800, `canvas ${JSON.stringify(box)}`);
+  assert.match(await page.locator('#hero').innerText(), /I agentify customer workflows\./);
+  assert.doesNotMatch(await page.locator('body').innerText(), /forward[- ]deployed/i);
+  assert.ok(!(await page.evaluate(() => document.documentElement.classList.contains('no-webgl'))), 'WebGL should work here');
+  for (const id of SECTIONS) {
+    await scrollTo(page, id);
+    assert.equal(await page.evaluate(() => document.body.dataset.section), id, `section for ${id}`);
+    const hidden = await page.locator(`#${id} .reveal:not(.is-visible)`).count();
+    assert.equal(hidden, 0, `${id}: ${hidden} reveal blocks still hidden`);
+    if (id === 'what') {
+      const y = await page.evaluate(() => window.__portfolio.camera.position.y);
+      assert.ok(y > 5, `camera y in "what" = ${y}`);
+    }
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/desktop-${id}.png` });
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('resize: canvas follows the viewport', async () => {
+  const { ctx, page, errors } = await open();
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.waitForTimeout(300);
+  const box = await page.locator('canvas').boundingBox();
+  assert.equal(box.width, 800);
+  assert.equal(box.height, 600);
+  const aspect = await page.evaluate(() => window.__portfolio.camera.aspect);
+  assert.ok(Math.abs(aspect - 800 / 600) < 0.01, `aspect ${aspect}`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('phone: no horizontal overflow, lighter scene', async () => {
+  const { ctx, page, errors } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  for (const id of SECTIONS) {
+    await scrollTo(page, id);
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(sw <= 390, `${id}: scrollWidth ${sw}`);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/phone-${id}.png` });
+  }
+  const nodes = await page.evaluate(() => window.__portfolio.nodeCount);
+  assert.ok(nodes <= 400, `nodeCount ${nodes}`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('reduced motion: camera snaps to section keyframe', async () => {
+  const { ctx, page, errors } = await open({ reducedMotion: 'reduce' });
+  await scrollTo(page, 'what');
+  const [cam, want] = await page.evaluate(async () => {
+    const { snapFrame } = await import('/src/choreography.js');
+    const p = window.__portfolio;
+    return [p.camera.position.toArray(), snapFrame(p.progress()).cam];
+  });
+  cam.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 0.01, `cam ${cam} vs ${want}`));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('no WebGL: readable fallback, no errors', async () => {
+  const { ctx, page, errors } = await open({}, () => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return /webgl/.test(type) ? null : orig.call(this, type, ...rest);
+    };
+  });
+  assert.ok(await page.evaluate(() => document.documentElement.classList.contains('no-webgl')));
+  await scrollTo(page, 'work');
+  assert.equal(await page.evaluate(() => document.body.dataset.section), 'work');
+  assert.ok(await page.locator('#work .reveal.is-visible').count() > 0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/nowebgl-work.png` });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await browser.close();
+server.close();
+console.log(failures ? `# fail ${failures}` : '# pass all');
+process.exit(failures ? 1 : 0);
