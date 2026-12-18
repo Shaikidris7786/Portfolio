@@ -1,5 +1,5 @@
 // Wires scroll position to the 3D agent core and reveals the page's content.
-import { KEYFRAMES, scrollProgress, frameAt, snapFrame } from './choreography.js';
+import { KEYFRAMES, scrollProgress, frameAt, snapFrame, GLOBE } from './choreography.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sections = KEYFRAMES.map((k) => document.getElementById(k.id));
@@ -32,6 +32,11 @@ function syncPage(f) {
   // The section under the middle of the screen (the work section is tall).
   const mid = scrollY + innerHeight / 2;
   const id = (sections.findLast((sec) => sec.offsetTop <= mid) ?? sections[0]).id;
+  // Globe or brain: which hero line shows.
+  const m = f.morph ?? { a: 0, b: 0, k: 0 };
+  const globeW = (m.a === GLOBE ? 1 - m.k : 0) + (m.b === GLOBE ? m.k : 0);
+  const stage = globeW > 0.5 ? 'globe' : 'brain';
+  if (document.body.dataset.stage !== stage) document.body.dataset.stage = stage;
   if (id !== lastSection) {
     lastSection = id;
     document.body.dataset.section = id;

@@ -18,9 +18,9 @@
     setTimeout(function () { if (!window.__portfolio) document.documentElement.classList.remove('js'); }, 3000);
   </script>
 </head>
-<body data-section="hero">
+<body data-section="hero" data-stage="globe">
   <!-- Huge name sits behind the 3D canvas; the canvas is transparent. -->
-  <h1 class="backdrop-name">SHAIK<br>IDRIS</h1>
+  <h1 class="backdrop-name"><span>SHAIK<br>IDRIS</span></h1>
   <canvas id="scene" aria-hidden="true"></canvas>
 
   <nav class="dots" aria-label="Sections">
@@ -32,12 +32,21 @@
   </nav>
 
   <main>
+    <!-- Tall intro, pinned while the snow globe shakes and the brain comes out. -->
     <section id="hero" class="panel panel--hero">
-      <div class="reveal">
-        <p class="eyebrow">Shaik Idris · Hyderabad, India</p>
-        <p class="tagline">I agentify customer workflows.</p>
+      <div class="hero-pin">
+        <div class="reveal">
+          <p class="eyebrow">Shaik Idris · Hyderabad, India</p>
+          <p class="tagline">
+            <span class="t-globe">Let's shake things up.</span>
+            <span class="t-brain">I agentify customer workflows.</span>
+          </p>
+        </div>
+        <p class="scroll-hint reveal" aria-hidden="true">
+          <span class="t-globe">Scroll to shake the globe</span>
+          <span class="t-brain">Tap to shake · Scroll to explore</span>
+        </p>
       </div>
-      <p class="scroll-hint reveal" aria-hidden="true">Tap to shake · Scroll to explore</p>
     </section>
 
     <section id="what" class="panel panel--left">

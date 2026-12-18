@@ -27,12 +27,23 @@ body {
 }
 
 /* ---------- Layers: name (0) · canvas (1) · content (2) ---------- */
+/* The intro is tall; the name and the intro text stay pinned while it scrolls. */
+:root { --hero-h: 220vh; }
+@supports (height: 1svh) { :root { --hero-h: 220svh; } }
+
 .backdrop-name {
   position: absolute;
   inset: 0 0 auto 0;
+  height: var(--hero-h);
+  margin: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.backdrop-name > span {
+  position: sticky;
+  top: 0;
   height: 100vh;
   height: 100svh;
-  margin: 0;
   display: grid;
   place-content: center;
   text-align: center;
@@ -44,9 +55,7 @@ body {
   background: linear-gradient(180deg, rgba(233, 236, 245, 0.22), rgba(233, 236, 245, 0.05));
   -webkit-background-clip: text;
   background-clip: text;
-  z-index: 0;
   user-select: none;
-  pointer-events: none;
 }
 
 #scene {
@@ -82,12 +91,30 @@ main { position: relative; z-index: 2; }
 .panel--right { justify-content: flex-end; }
 .panel--center { justify-content: center; text-align: center; align-items: flex-end; padding-bottom: 16vh; }
 
-.panel--hero {
+.panel.panel--hero {
+  display: block;
+  height: var(--hero-h);
+  padding: 0;
+  text-align: center;
+}
+.hero-pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  text-align: center;
-  padding-bottom: 9vh;
+  padding: 0 7vw 9vh;
 }
+
+/* Two lines share one spot and cross-fade: the globe's, then the brain's.
+   Without JS only the brain's line shows. */
+.tagline, .scroll-hint { display: grid; }
+.t-globe, .t-brain { grid-area: 1 / 1; transition: opacity 0.6s var(--ease); }
+.t-globe { opacity: 0; }
+.js body[data-stage='globe'] .t-globe { opacity: 1; }
+.js body[data-stage='globe'] .t-brain { opacity: 0; }
 
 .eyebrow {
   margin: 0 0 0.9rem;
@@ -103,7 +130,7 @@ main { position: relative; z-index: 2; }
   font-weight: 300;
   letter-spacing: -0.01em;
 }
-.tagline, .big {
+.tagline > span, .big {
   background: linear-gradient(90deg, #fff 0%, #cfefff 40%, var(--cyan) 70%, var(--violet) 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -264,11 +291,11 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
   .roles li:not(.is-active) > span:not(.when), #work .lead { display: none; } /* keep the pinned card short */
   .panel { align-items: flex-end; padding: 0 4vw 5svh; }
   .panel--left, .panel--right { justify-content: center; }
-  .panel--hero { padding-bottom: 7svh; }
+  .hero-pin { padding: 0 4vw 7svh; }
   .panel--center { padding-bottom: 8svh; }
   .dots { display: none; }
 
-  .backdrop-name { font-size: 25vw; padding-bottom: 40svh; }
+  .backdrop-name > span { font-size: 25vw; padding-bottom: 40svh; }
   .tagline { font-size: 1.35rem; }
   .scroll-hint { margin-top: 2.5svh; }
 
@@ -308,7 +335,7 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
   .flow li { padding: 0.5rem 0.8rem; font-size: 0.85rem; }
   .big { font-size: 2.6rem; }
   .dots { right: 10px; gap: 10px; }
-  .panel--hero { padding-bottom: 4svh; }
+  .hero-pin { padding-bottom: 4svh; }
   .panel--hero .eyebrow { display: none; }
   .scroll-hint { display: none; }
   .panel--center { padding-bottom: 4svh; }

@@ -225,7 +225,7 @@ await check('uses the Blender brain; falls back to the generated one if it canno
 
 await check('work section: brain morphs into one career pose per role', async () => {
   const { ctx, page, errors } = await open();
-  assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 4, 'brain + 3 poses loaded');
+  assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 5, 'brain + 3 poses + globe');
   const goto = (pos) => page.evaluate(async (pos) => {
     const tops = ['hero', 'what', 'work', 'how', 'contact'].map((id) => document.getElementById(id).offsetTop);
     const i = Math.floor(pos), f = pos - i;
@@ -246,7 +246,42 @@ await check('work section: brain morphs into one career pose per role', async ()
   }
   await goto(0);
   await page.waitForTimeout(900);
-  assert.ok((await page.evaluate(() => window.__portfolio.core.morphWeights()))[0] > 0.99, 'brain again at the top');
+  assert.ok((await page.evaluate(() => window.__portfolio.core.morphWeights()))[4] > 0.99, 'snow globe again at the top');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('opens on a snow globe; scrolling shakes it and the brain comes out', async () => {
+  const { ctx, page, errors } = await open();
+  const w = () => page.evaluate(() => window.__portfolio.core.morphWeights());
+  const goto = (pos) => page.evaluate((pos) => {
+    const tops = ['hero', 'what', 'work', 'how', 'contact'].map((id) => document.getElementById(id).offsetTop);
+    const i = Math.min(3, Math.floor(pos));
+    scrollTo(0, tops[i] + (tops[i + 1] - tops[i]) * (pos - i));
+  }, pos);
+  assert.ok((await w())[4] > 0.99, 'globe first');
+  assert.equal(await page.evaluate(() => document.body.dataset.stage), 'globe');
+  assert.ok(await page.locator('.tagline .t-globe').evaluate((e) => getComputedStyle(e).opacity === '1'), 'shake line shows');
+  assert.ok(await page.locator('.backdrop-name').isVisible());
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-0-globe.png` });
+  await goto(0.25);
+  await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => window.__portfolio.frame().shake) > 0.8, 'shaking');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-1-shake.png` });
+  await goto(0.3);
+  await page.waitForTimeout(250);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-2-burst.png` });
+  await goto(0.45);
+  await page.waitForTimeout(1200);
+  assert.ok((await w())[0] > 0.99, 'brain out');
+  assert.equal(await page.evaluate(() => document.body.dataset.stage), 'brain');
+  const tag = await page.locator('.tagline .t-brain').boundingBox();
+  assert.ok(tag && tag.y > 0 && tag.y < 800, 'tagline still pinned on screen');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-3-brain.png` });
+  await goto(4);
+  await page.waitForTimeout(1200);
+  assert.ok((await w())[4] > 0.99, 'back into the globe at contact');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-9-contact.png` });
   assert.deepEqual(errors, []);
   await ctx.close();
 });

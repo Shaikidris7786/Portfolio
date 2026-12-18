@@ -21,7 +21,7 @@ const LAST = KEYFRAMES.length - 1;
 // Spread (how far the brain is split into clusters), by section position:
 // open for the top view, closed while the career poses show, open again for
 // the close-up, closed for contact.
-const SPREAD = [[0, 0], [1, 1], [1.85, 0], [2.7, 0], [3, 1], [4, 0]];
+const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [2.7, 0], [3, 1], [4, 0]];
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : v === Infinity ? 1 : 0);
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -48,8 +48,23 @@ function spreadAt(pos) {
   return 0;
 }
 
-// Which shapes show: 0 brain, 1..3 the career poses (oldest role first).
-// Returns { a, b, k }: shape a blended toward shape b by k.
+// Which shapes show: 0 brain, 1..3 the career poses (oldest role first),
+// 4 the snow globe. Returns { a, b, k }: shape a blended toward shape b by k.
+export const GLOBE = 4;
+// The page opens on a snow globe; scrolling shakes it (SHAKE_*) and the brain
+// bursts out (GLOBE_OPEN). On the contact screen the brain settles back into
+// the globe (GLOBE_CLOSE).
+const GLOBE_OPEN = [0.2, 0.4]; // the intro is tall and pinned until about 0.55
+const GLOBE_CLOSE = [3.4, 3.9];
+const SHAKE_UP = [0.04, 0.14], SHAKE_DOWN = [0.24, 0.36];
+
+function shakeAt(pos) {
+  if (pos <= SHAKE_UP[0] || pos >= SHAKE_DOWN[1]) return 0;
+  if (pos < SHAKE_UP[1]) return smooth((pos - SHAKE_UP[0]) / (SHAKE_UP[1] - SHAKE_UP[0]));
+  if (pos <= SHAKE_DOWN[0]) return 1;
+  return 1 - smooth((pos - SHAKE_DOWN[0]) / (SHAKE_DOWN[1] - SHAKE_DOWN[0]));
+}
+
 // The work section is tall and its card stays pinned while the roles scroll
 // past: WORK_BAND is that pinned stretch, in section positions.
 export const WORK_BAND = [2.0, 2.65];
@@ -57,6 +72,10 @@ const [WORK_START, WORK_END] = WORK_BAND;
 const MORPH = 0.3; // each pose morphs into the next over the last 30% of its third
 const MORPH_IN = 1.35; // the brain starts turning into the first pose here
 function morphAt(pos) {
+  if (pos < GLOBE_OPEN[0]) return { a: GLOBE, b: GLOBE, k: 0 };
+  if (pos < GLOBE_OPEN[1]) return { a: GLOBE, b: 0, k: smooth((pos - GLOBE_OPEN[0]) / (GLOBE_OPEN[1] - GLOBE_OPEN[0])) };
+  if (pos >= GLOBE_CLOSE[1]) return { a: GLOBE, b: GLOBE, k: 0 };
+  if (pos > GLOBE_CLOSE[0]) return { a: 0, b: GLOBE, k: smooth((pos - GLOBE_CLOSE[0]) / (GLOBE_CLOSE[1] - GLOBE_CLOSE[0])) };
   if (pos <= 1 || pos >= 3) return { a: 0, b: 0, k: 0 };
   if (pos < WORK_START) return { a: 0, b: 1, k: smooth(clamp01((pos - MORPH_IN) / (WORK_START - 0.1 - MORPH_IN))) };
   if (pos > WORK_END) return { a: 3, b: 0, k: smooth((pos - WORK_END) / (3 - WORK_END)) };
@@ -69,7 +88,7 @@ function morphAt(pos) {
 
 // Camera timeline: [section position, keyframe index]. The camera reaches the
 // work view before the first pose shows and holds it through all three.
-const CAMERA = [[0, 0], [1, 1], [1.9, 2], [2.72, 2], [3, 3], [4, 4]];
+const CAMERA = [[0, 0], [0.6, 0], [1, 1], [1.9, 2], [2.72, 2], [3, 3], [4, 4]];
 function cameraAt(pos) {
   for (let i = 1; i < CAMERA.length; i++) {
     const [p0, k0] = CAMERA[i - 1], [p1, k1] = CAMERA[i];
@@ -89,7 +108,7 @@ function roleAt(pos) {
 function keyframeFrame(i, t) {
   const k = KEYFRAMES[i];
   const pos = t * LAST;
-  return { cam: [...k.cam], target: [...k.target], spread: spreadAt(pos), glow: k.glow, focus: k.focus, section: i, local: localProgress(t, i), morph: morphAt(pos), role: roleAt(pos) };
+  return { cam: [...k.cam], target: [...k.target], spread: spreadAt(pos), glow: k.glow, focus: k.focus, section: i, local: localProgress(t, i), morph: morphAt(pos), role: roleAt(pos), shake: shakeAt(pos) };
 }
 
 export function frameAt(t) {
@@ -111,6 +130,7 @@ export function frameAt(t) {
     local: localProgress(t, section),
     morph: morphAt(pos),
     role: roleAt(pos),
+    shake: shakeAt(pos),
   };
 }
 
@@ -121,6 +141,7 @@ export function snapFrame(t) {
   // Hold the stop's own values; in the work section, hold the current role's pose.
   f.spread = spreadAt(i);
   f.role = roleAt(t * LAST);
-  f.morph = f.role >= 0 ? { a: f.role + 1, b: f.role + 1, k: 0 } : { a: 0, b: 0, k: 0 };
+  f.morph = f.role >= 0 ? { a: f.role + 1, b: f.role + 1, k: 0 } : morphAt(i);
+  f.shake = 0;
   return f;
 }

@@ -272,6 +272,74 @@ export function decodeShapes(buffer, count) {
 
 const ORIGIN = [0, 0, 0];
 
+// The snow globe the page opens on. Built from the brain's own points so that
+// point i of the globe turns into point i of the brain when it opens:
+// kind 0 a small brain floating inside, 1 the glass dome, 2 the base, 3 snow.
+export const GLOBE_SHAPE = {
+  center: [0, 0.35, 0], radius: 2.15,
+  baseTop: -1.37, baseBottom: -2.15, baseRadius: [1.78, 2.0],
+  miniScale: 0.4, miniOffset: [0, 0.3, 0],
+};
+
+export function makeGlobe(brain) {
+  const { center: C, radius: R, baseTop, baseBottom, baseRadius, miniScale, miniOffset } = GLOBE_SHAPE;
+  const n = brain.length / 3;
+  const positions = new Float32Array(n * 3);
+  const kind = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const r = mulberry32(Math.imul(i + 1, 2654435761));
+    const pick = r() * 100;
+    const j = i * 3;
+    let p;
+    if (pick < 45) {
+      kind[i] = 0;
+      p = [0, 1, 2].map((a) => brain[j + a] * miniScale + miniOffset[a]);
+    } else if (pick < 75) {
+      kind[i] = 1;
+      // Glass: in the direction the brain point already faces, upper dome only.
+      const d = [brain[j] + (r() - 0.5) * 0.6, brain[j + 1] + (r() - 0.5) * 0.6, brain[j + 2] + (r() - 0.5) * 0.6];
+      const l = Math.hypot(...d) || 1;
+      p = [C[0] + (d[0] / l) * R, C[1] + Math.abs(d[1] / l) * R, C[2] + (d[2] / l) * R];
+    } else if (pick < 86) {
+      kind[i] = 2;
+      const a = r() * Math.PI * 2, h = r();
+      const top = r() < 0.3; // some points on the top rim, the rest on the side
+      const y = top ? baseTop : baseBottom + h * (baseTop - baseBottom);
+      const rad = top ? baseRadius[0] * Math.sqrt(0.6 + 0.4 * h) : baseRadius[1] + (baseRadius[0] - baseRadius[1]) * h;
+      p = [Math.cos(a) * rad, y, Math.sin(a) * rad];
+    } else {
+      kind[i] = 3;
+      for (;;) { // snow: anywhere inside the glass, above the base
+        const q = [(r() * 2 - 1) * (R - 0.3), C[1] + (r() * 2 - 1) * (R - 0.3), (r() * 2 - 1) * (R - 0.3)];
+        if (Math.hypot(q[0], q[1] - C[1], q[2]) < R - 0.3 && q[1] > baseTop + 0.1) { p = q; break; }
+      }
+    }
+    positions[j] = p[0]; positions[j + 1] = p[1]; positions[j + 2] = p[2];
+  }
+  return { positions, kind };
+}
+
+// A UV sphere for the glass hologram.
+export function makeSphere(radius, wSeg, hSeg) {
+  const positions = [], normals = [], indices = [];
+  for (let y = 0; y <= hSeg; y++) {
+    const v = y / hSeg, th = v * Math.PI;
+    for (let x = 0; x <= wSeg; x++) {
+      const ph = (x / wSeg) * Math.PI * 2;
+      const nx = -Math.cos(ph) * Math.sin(th), ny = Math.cos(th), nz = Math.sin(ph) * Math.sin(th);
+      normals.push(nx, ny, nz);
+      positions.push(nx * radius, ny * radius, nz * radius);
+    }
+  }
+  for (let y = 0; y < hSeg; y++) {
+    for (let x = 0; x < wSeg; x++) {
+      const a = y * (wSeg + 1) + x, b = a + wSeg + 1;
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint16Array(indices) };
+}
+
 export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, reducedMotion = false, pixelRatio = 1, nodes = null, mesh = null, shapes = null } = {}) {
   const rand = mulberry32(42);
   // The Blender-modelled brain when it loaded; the generated one otherwise.
@@ -281,10 +349,17 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
   const centers = clusterCenters();
   const edges = buildEdges(base, 0.21, maxEdges);
 
-  // Shape 0 is the brain; 1.. are the career poses it morphs into.
-  const shapeList = [base, ...((shapes || []).filter((sh) => sh.length === base.length))];
+  // Shape slots: 0 the brain, 1..3 the career poses, 4 the snow globe.
+  const poses = (shapes || []).filter((sh) => sh.length === base.length);
+  const globe = makeGlobe(base);
+  const GLOBE = 4;
+  const globeLive = new Float32Array(nodeCount * 3); // the globe with its snow moving
+  const shapeList = [base, poses[0] ?? null, poses[1] ?? null, poses[2] ?? null, globeLive];
   const cur = new Float32Array(nodeCount * 3); // the blended shape this frame
-  const weights = [1, 0, 0, 0];
+  const weights = [1, 0, 0, 0, 0];
+  const snowPhase = new Float32Array(nodeCount);
+  for (let i = 0; i < nodeCount; i++) snowPhase[i] = rand() * Math.PI * 2;
+  let snowSpin = 0;
   // How much each node shrinks inside its cluster (or hub) once the core opens.
   const localScale = new Float32Array(nodeCount);
   for (let i = 0; i < nodeCount; i++) localScale[i] = groups[i] === -1 ? 0.45 : CLUSTER_RADIUS / RADIUS;
@@ -357,6 +432,20 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     group.add(shell);
   }
 
+  // The globe's glass: a rim-lit sphere, like the brain's hologram.
+  const sphere = makeSphere(GLOBE_SHAPE.radius, 48, 32);
+  const glassGeo = new THREE.BufferGeometry();
+  glassGeo.setAttribute('position', new THREE.BufferAttribute(sphere.positions, 3));
+  glassGeo.setAttribute('normal', new THREE.BufferAttribute(sphere.normals, 3));
+  glassGeo.setIndex(new THREE.BufferAttribute(sphere.indices, 1));
+  const glass = new THREE.Mesh(glassGeo, new THREE.ShaderMaterial({
+    vertexShader: SHELL_VERT, fragmentShader: SHELL_FRAG,
+    uniforms: { uOpacity: { value: 0 } },
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  glass.position.fromArray(GLOBE_SHAPE.center);
+  group.add(glass);
+
   // The single node the close-up camera looks at.
   const heartGeo = new THREE.BufferGeometry();
   heartGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(centers[0]), 3));
@@ -388,18 +477,48 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
   function update(time, frame) {
     const dt = Math.min(0.1, Math.max(0, time - lastTime));
     lastTime = time;
-    // Blend the shapes for this frame.
     const m = frame.morph ?? { a: 0, b: 0, k: 0 };
+    const rattle = reducedMotion ? 0 : frame.shake ?? 0; // scroll-driven shake of the globe
+    // The globe's snow drifts round, and whips up while the globe is shaken.
+    if (m.a === GLOBE || m.b === GLOBE) {
+      const { center: C } = GLOBE_SHAPE;
+      if (!reducedMotion) snowSpin += dt * (0.25 + 2.2 * rattle);
+      globeLive.set(globe.positions);
+      for (let i = 0; i < nodeCount; i++) {
+        if (globe.kind[i] !== 3) continue;
+        const j = i * 3, x = globeLive[j], z = globeLive[j + 2];
+        const a = snowSpin * (0.6 + (snowPhase[i] % 1)), c = Math.cos(a), sn = Math.sin(a);
+        globeLive[j] = x * c - z * sn;
+        globeLive[j + 2] = x * sn + z * c;
+        globeLive[j + 1] += Math.sin(snowSpin * 1.7 + snowPhase[i]) * (0.12 + 0.35 * rattle);
+        if (Math.hypot(globeLive[j], globeLive[j + 1] - C[1], globeLive[j + 2]) > GLOBE_SHAPE.radius - 0.15) globeLive[j + 1] -= 0.3;
+      }
+    }
+    // Blend the shapes for this frame.
     const A = shapeList[m.a] ?? base, B = shapeList[m.b] ?? base;
     for (let i = 0; i < nodeCount * 3; i++) cur[i] = A[i] + (B[i] - A[i]) * m.k;
+    // Opening (or closing) the globe: glass, base and snow burst outward and
+    // fly back in to become the brain.
+    const opening = (m.a === GLOBE && m.b === 0) || (m.a === 0 && m.b === GLOBE);
+    if (opening && !reducedMotion) {
+      const burst = Math.sin(Math.PI * m.k) * 1.8;
+      const { center: C } = GLOBE_SHAPE;
+      for (let i = 0; i < nodeCount; i++) {
+        if (globe.kind[i] === 0) continue;
+        const j = i * 3;
+        const dx = globe.positions[j] - C[0], dy = globe.positions[j + 1] - C[1], dz = globe.positions[j + 2] - C[2];
+        const l = Math.hypot(dx, dy, dz) || 1;
+        cur[j] += (dx / l) * burst; cur[j + 1] += (dy / l) * burst; cur[j + 2] += (dz / l) * burst;
+      }
+    }
     weights.fill(0);
-    weights[Math.min(3, m.a)] += 1 - m.k;
-    weights[Math.min(3, m.b)] += m.k;
-    if (!(shapeList[m.a] && shapeList[m.b])) weights.fill(0).splice(0, 1, 1);
-    const brainW = weights[0];
+    weights[m.a] += 1 - m.k;
+    weights[m.b] += m.k;
+    for (let k = 1; k <= 3; k++) if (!shapeList[k] && weights[k]) { weights[0] += weights[k]; weights[k] = 0; }
+    const brainW = weights[0], globeW = weights[GLOBE], solidW = brainW + globeW;
     // The brain swings around a three-quarter view; the poses mostly face you.
     const swing = Math.sin(time * 0.16);
-    const angle = reducedMotion ? 0.45 * brainW : brainW * (0.45 + swing * 0.75) + (1 - brainW) * swing * 0.3;
+    const angle = reducedMotion ? 0.45 * solidW : solidW * (0.45 + swing * 0.75) + (1 - solidW) * swing * 0.3;
     const ca = Math.cos(angle), sa = Math.sin(angle);
     const s = frame.spread;
 
@@ -419,10 +538,14 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
       pos[j + 1] = cur[j + 1] + (c[1] + cur[j + 1] * ls - cur[j + 1]) * s;
       pos[j + 2] = bz + (c[2] + bz * ls - bz) * s;
       // The career figures shine a little brighter than the brain.
-      const boost = (g === -1 ? 0.75 : 0.7 + focusLevel[g] * 0.6 - (frame.focus >= 0 && frame.focus !== g ? 0.3 : 0)) * (1 - (frame.glow ?? 0) * 0.45) * (1 + 0.4 * (1 - brainW));
+      let boost = (g === -1 ? 0.75 : 0.7 + focusLevel[g] * 0.6 - (frame.focus >= 0 && frame.focus !== g ? 0.3 : 0)) * (1 - (frame.glow ?? 0) * 0.45) * (1 + 0.4 * (1 - brainW));
       col[j] = baseColor[j] * boost;
       col[j + 1] = baseColor[j + 1] * boost;
       col[j + 2] = baseColor[j + 2] * boost;
+      if (globeW > 0 && globe.kind[i] === 3) { // snow is white
+        const w = globeW;
+        col[j] += (0.95 - col[j]) * w; col[j + 1] += (0.97 - col[j + 1]) * w; col[j + 2] += (1 - col[j + 2]) * w;
+      }
     }
     const lvl = shakeLevel();
     if (lvl > 0) {
@@ -434,18 +557,26 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
         pos[i * 3 + 2] += jitter[i * 4 + 2] * w;
       }
     }
-    group.position.set(Math.sin(time * 47) * 0.12 * lvl, Math.sin(time * 39 + 1) * 0.08 * lvl, 0);
+    group.position.set(Math.sin(time * 47) * (0.12 * lvl + 0.14 * rattle), Math.sin(time * 39 + 1) * (0.08 * lvl + 0.1 * rattle), 0);
+    group.rotation.z = Math.sin(time * 31) * 0.07 * rattle;
     nodeGeo.attributes.position.needsUpdate = true;
     nodeGeo.attributes.aColor.needsUpdate = true;
     // The hologram turns with the closed brain and fades as it opens.
     if (shell) {
       shell.rotation.y = -angle; // the points turn the other way round the y axis
-      const o = 0.55 * Math.max(0, 1 - s * 1.6) * brainW ** 2;
+      // Inside the globe it is a small brain; it grows to full size as the globe opens.
+      const inGlobe = brainW + globeW > 0 ? globeW / (brainW + globeW) : 0;
+      const o = 0.55 * Math.max(0, 1 - s * 1.6) * (brainW + globeW * 0.8) ** 2;
+      shell.scale.setScalar(1 + (GLOBE_SHAPE.miniScale - 1) * inGlobe);
+      shell.position.y = GLOBE_SHAPE.miniOffset[1] * inGlobe;
       shell.material.uniforms.uOpacity.value = o;
       shell.visible = o > 0.005;
     }
+    // The glass shows only while it is a globe.
+    glass.material.uniforms.uOpacity.value = 0.7 * globeW ** 2;
+    glass.visible = globeW > 0.01;
     // Depth dimming only makes sense while it is one closed brain.
-    points.material.uniforms.uDepthFade.value = lines.material.uniforms.uDepthFade.value = (1 - s) * (0.4 + 0.6 * brainW);
+    points.material.uniforms.uDepthFade.value = lines.material.uniforms.uDepthFade.value = (1 - s) * (0.4 + 0.6 * solidW);
 
     for (let e = 0; e < edgeCount; e++) {
       const a = edges[e * 2], b = edges[e * 2 + 1];
@@ -494,5 +625,5 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     for (const m of [points.material, pulsePoints.material, heart.material]) m.uniforms.uPixelRatio.value = pr;
   }
 
-  return { group, update, setPixelRatio, shake, shakeLevel, shapeCount: shapeList.length, morphWeights: () => [...weights] };
+  return { group, update, setPixelRatio, shake, shakeLevel, shapeCount: shapeList.filter(Boolean).length, morphWeights: () => [...weights] };
 }

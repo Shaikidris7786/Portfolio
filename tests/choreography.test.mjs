@@ -52,10 +52,26 @@ test('glow wakes only for the close-up section', () => {
 
 // ---- Morph: brain (0) → career poses 1, 2, 3 in the work section → brain.
 const at = (pos) => frameAt(pos / (KEYFRAMES.length - 1));
-const weights = (m) => { const w = [0, 0, 0, 0]; w[m.a] += 1 - m.k; w[m.b] += m.k; return w; };
+const GLOBE = 4;
+const weights = (m) => { const w = [0, 0, 0, 0, 0]; w[m.a] += 1 - m.k; w[m.b] += m.k; return w; };
 
-test('brain everywhere outside the work section', () => {
-  for (const pos of [0, 0.5, 1, 3, 3.5, 4]) assert.deepEqual(weights(at(pos).morph), [1, 0, 0, 0], `pos ${pos}`);
+test('brain between the globe opening and the career poses, and for the close-up', () => {
+  for (const pos of [0.65, 1, 3, 3.3]) assert.deepEqual(weights(at(pos).morph), [1, 0, 0, 0, 0], `pos ${pos}`);
+});
+
+test('starts and ends as a snow globe', () => {
+  assert.deepEqual(weights(at(0).morph), [0, 0, 0, 0, 1]);
+  assert.deepEqual(weights(at(0.1).morph), [0, 0, 0, 0, 1]);
+  assert.deepEqual(weights(at(4).morph), [0, 0, 0, 0, 1]);
+});
+
+test('scrolling shakes the globe, then the brain comes out', () => {
+  assert.equal(at(0).shake, 0);
+  assert.ok(at(0.25).shake > 0.8, `shake ${at(0.25).shake}`);
+  assert.ok(at(0.3).morph.b === 0 && at(0.3).morph.k > 0 && at(0.3).morph.k < 1, 'globe opening into the brain');
+  assert.deepEqual(weights(at(0.45).morph), [1, 0, 0, 0, 0], 'brain out while the intro is still pinned');
+  assert.equal(at(0.65).shake, 0);
+  assert.equal(at(1).shake, 0);
 });
 
 // Mid-point of each role's third of the work band (where the work card is pinned).
@@ -68,7 +84,7 @@ test('work band sits where the work card is pinned', () => {
 
 test('each role holds its own pose mid-third', () => {
   for (const r of [0, 1, 2]) {
-    const w = [0, 0, 0, 0]; w[r + 1] = 1;
+    const w = [0, 0, 0, 0, 0]; w[r + 1] = 1;
     assert.deepEqual(weights(at(mid(r)).morph), w, `role ${r}`);
     assert.equal(at(mid(r)).role, r);
   }
@@ -81,7 +97,7 @@ test('morph and spread never jump as you scroll', () => {
   for (let i = 1; i <= 4000; i++) {
     const f = frameAt(i / 4000), w = weights(f.morph);
     const d = w.reduce((s, v, j) => s + Math.abs(v - prev[j]), 0);
-    assert.ok(d < 0.05, `morph jump ${d} at t=${i / 4000}`);
+    assert.ok(d < 0.06, `morph jump ${d} at t=${i / 4000}`);
     assert.ok(Math.abs(f.spread - prevS) < 0.03, `spread jump at t=${i / 4000}`);
     prev = w; prevS = f.spread;
   }
@@ -95,15 +111,17 @@ test('poses are whole (not split into clusters) while they show', () => {
 
 test('reduced motion snaps to the pose for the role', () => {
   const f = snapFrame(mid(1) / 4);
-  assert.deepEqual(weights(f.morph), [0, 0, 1, 0]);
+  assert.deepEqual(weights(f.morph), [0, 0, 1, 0, 0]);
   assert.equal(f.spread, 0);
 });
 
 test('reduced motion: snapped frames hold keyframe spread, and the role pose in work', () => {
   assert.equal(snapFrame(0.3).spread, 1);       // top view, fully open
   assert.equal(snapFrame(0.7).spread, 1);       // close-up
-  assert.deepEqual(weights(snapFrame(0.7).morph), [1, 0, 0, 0]);
-  assert.deepEqual(weights(snapFrame(mid(0) / 4).morph), [0, 1, 0, 0]); // first role
+  assert.deepEqual(weights(snapFrame(0.7).morph), [1, 0, 0, 0, 0]);
+  assert.deepEqual(weights(snapFrame(mid(0) / 4).morph), [0, 1, 0, 0, 0]); // first role
+  assert.deepEqual(weights(snapFrame(0).morph), [0, 0, 0, 0, 1]); // globe at the top
+  assert.deepEqual(weights(snapFrame(1).morph), [0, 0, 0, 0, 1]); // and at contact
   assert.equal(snapFrame(mid(0) / 4).role, 0);
 });
 
