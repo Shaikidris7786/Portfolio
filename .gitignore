@@ -2,3 +2,7 @@
 .netlify
 .claude
 .DS_Store
+node_modules
+.superpowers
+*.blend
+*.blend1

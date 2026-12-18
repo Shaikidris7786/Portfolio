@@ -1,0 +1,334 @@
+// Smoke tests in a real browser. Serves the repo on a free port, drives the
+// page with Playwright (preinstalled), and saves a screenshot per section.
+// Usage: node tests/e2e.mjs [screenshotDir]
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { join, extname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
+const SHOTS = process.argv[2] || null;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
+const SECTIONS = ['hero', 'what', 'work', 'how', 'proof', 'contact'];
+
+const server = http.createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const file = join(ROOT, path === '/' ? 'index.html' : path);
+  if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
+  try {
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }).end(body);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise((r) => server.listen(0, r));
+const URL_ = `http://127.0.0.1:${server.address().port}/`;
+
+const browser = await chromium.launch();
+let failures = 0;
+
+async function open(opts = {}, init) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...opts });
+  const page = await ctx.newPage();
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  if (init) await page.addInitScript(init);
+  await page.goto(URL_);
+  await page.waitForTimeout(400);
+  return { ctx, page, errors };
+}
+
+async function scrollTo(page, id) {
+  await page.evaluate((id) => document.getElementById(id).scrollIntoView({ behavior: 'instant', block: 'start' }), id);
+  await page.waitForTimeout(1500);
+}
+
+async function check(name, fn) {
+  try { await fn(); console.log(`ok - ${name}`); }
+  catch (e) { failures++; console.log(`not ok - ${name}\n  ${e.message.split('\n').join('\n  ')}`); }
+}
+
+await check('desktop: renders, tracks sections, reveals content', async () => {
+  const { ctx, page, errors } = await open();
+  const box = await page.locator('canvas').boundingBox();
+  assert.ok(box && box.width === 1280 && box.height === 800, `canvas ${JSON.stringify(box)}`);
+  assert.match(await page.locator('#hero').innerText(), /I agentify customer workflows\./);
+  assert.doesNotMatch(await page.locator('body').innerText(), /forward[- ]deployed/i);
+  assert.ok(!(await page.evaluate(() => document.documentElement.classList.contains('no-webgl'))), 'WebGL should work here');
+  for (const id of SECTIONS) {
+    await scrollTo(page, id);
+    assert.equal(await page.evaluate(() => document.body.dataset.section), id, `section for ${id}`);
+    const hidden = await page.locator(`#${id} .reveal:not(.is-visible)`).count();
+    assert.equal(hidden, 0, `${id}: ${hidden} reveal blocks still hidden`);
+    if (id === 'what') {
+      const y = await page.evaluate(() => window.__portfolio.camera.position.y);
+      assert.ok(y > 5, `camera y in "what" = ${y}`);
+    }
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/desktop-${id}.png` });
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('resize: canvas follows the viewport', async () => {
+  const { ctx, page, errors } = await open();
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.waitForTimeout(300);
+  const box = await page.locator('canvas').boundingBox();
+  assert.equal(box.width, 800);
+  assert.equal(box.height, 600);
+  const aspect = await page.evaluate(() => window.__portfolio.camera.aspect);
+  assert.ok(Math.abs(aspect - 800 / 600) < 0.01, `aspect ${aspect}`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('phone: no horizontal overflow, lighter scene', async () => {
+  const { ctx, page, errors } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  for (const id of SECTIONS) {
+    await scrollTo(page, id);
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(sw <= 390, `${id}: scrollWidth ${sw}`);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/phone-${id}.png` });
+  }
+  const nodes = await page.evaluate(() => window.__portfolio.nodeCount);
+  assert.ok(nodes <= 1500, `nodeCount ${nodes}`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('reduced motion: camera snaps to section keyframe', async () => {
+  const { ctx, page, errors } = await open({ reducedMotion: 'reduce' });
+  await scrollTo(page, 'what');
+  const [cam, want] = await page.evaluate(async () => {
+    const { snapFrame } = await import('/src/choreography.js');
+    const p = window.__portfolio;
+    return [p.camera.position.toArray(), snapFrame(p.progress()).cam];
+  });
+  cam.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 0.01, `cam ${cam} vs ${want}`));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('no WebGL: readable fallback, no errors', async () => {
+  const { ctx, page, errors } = await open({}, () => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return /webgl/.test(type) ? null : orig.call(this, type, ...rest);
+    };
+  });
+  assert.ok(await page.evaluate(() => document.documentElement.classList.contains('no-webgl')));
+  await scrollTo(page, 'work');
+  assert.equal(await page.evaluate(() => document.body.dataset.section), 'work');
+  assert.ok(await page.locator('#work .reveal.is-visible').count() > 0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/nowebgl-work.png` });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('no JavaScript: content still readable', async () => {
+  const { ctx, page } = await open({ javaScriptEnabled: false });
+  const op = await page.locator('#what .card').evaluate((el) => getComputedStyle(el).opacity);
+  assert.equal(op, '1', `card opacity ${op}`);
+  await ctx.close();
+});
+
+await check('no dead contact links are shown', async () => {
+  const { ctx, page } = await open();
+  const dead = await page.locator('#contact a[href="#"]:visible').count();
+  assert.equal(dead, 0, `${dead} visible links go nowhere`);
+  await ctx.close();
+});
+
+const { devices } = require('playwright');
+
+await check('portrait phone: scene sits above compact cards, dots hidden', async () => {
+  const { ctx, page, errors } = await open({ ...devices['iPhone 13'] });
+  const vh = await page.evaluate(() => innerHeight);
+  assert.ok(await page.evaluate(() => (window.__portfolio.camera.view?.offsetY ?? 0) > 0), 'scene not lifted above the cards');
+  assert.equal(await page.locator('.dots').isVisible(), false, 'dots visible on phone');
+  for (const [id, max] of [['what', 0.8], ['work', 0.9], ['how', 0.7]]) {
+    await scrollTo(page, id);
+    const h = await page.locator(`#${id} .card`).evaluate((el) => el.getBoundingClientRect().height);
+    assert.ok(h <= vh * max, `${id} card ${Math.round(h)}px > ${max} of ${vh}px`);
+  }
+  await scrollTo(page, 'hero');
+  const [tag, name] = await page.evaluate(() => [
+    document.querySelector('.tagline').getBoundingClientRect().top,
+    document.querySelector('.backdrop-name').getBoundingClientRect(),
+  ]);
+  assert.ok(tag > vh * 0.62, `tagline top ${tag} overlaps the sphere area`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('landscape phone: cards leave room for the scene', async () => {
+  const { ctx, page, errors } = await open({ ...devices['iPhone 13 landscape'] });
+  const vw = await page.evaluate(() => innerWidth);
+  for (const id of ['what', 'work', 'how']) {
+    await scrollTo(page, id);
+    const w = await page.locator(`#${id} .card`).evaluate((el) => el.getBoundingClientRect().width);
+    assert.ok(w <= vw * 0.62, `${id} card ${Math.round(w)}px of ${vw}px`);
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(sw <= vw, `scrollWidth ${sw}`);
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('contact: real email and LinkedIn, shake headline', async () => {
+  const { ctx, page } = await open();
+  await scrollTo(page, 'contact');
+  const text = await page.locator('#contact').innerText();
+  assert.match(text, /shake/i);
+  assert.match(text, /skidris7786@gmail\.com/, 'email shown as text too');
+  assert.equal(await page.locator('#contact a[href="mailto:skidris7786@gmail.com"]').count(), 1);
+  assert.equal(await page.locator('#contact a[href="https://www.linkedin.com/in/shaikidris03"]').count(), 1);
+  await ctx.close();
+});
+
+await check('proof: numbers, projects and a résumé that downloads', async () => {
+  const { ctx, page, errors } = await open({ acceptDownloads: true });
+  await scrollTo(page, 'proof');
+  const text = await page.locator('#proof').innerText();
+  for (const want of [/\$3\.5M/, /95%/, /AI daily briefing agent/, /200K/]) assert.match(text, want);
+  const btn = page.locator('#proof a.btn[download]');
+  assert.equal(await btn.count(), 1);
+  const [dl] = await Promise.all([page.waitForEvent('download'), btn.click()]);
+  assert.equal(dl.suggestedFilename(), 'Shaik_Idris_Resume.pdf');
+  const head = (await readFile(await dl.path())).subarray(0, 5).toString();
+  assert.equal(head, '%PDF-', 'not a PDF');
+  assert.equal(await page.locator('#contact a[href="assets/Shaik_Idris_Resume.pdf"]').count(), 1, 'résumé link in contact');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('scroll stops: wheel scrolling pauses on each moment, dot jumps do not', async () => {
+  const { ctx, page, errors } = await open();
+  await page.mouse.move(640, 400);
+  const holds = () => page.evaluate(() => window.__stops.holds);
+  for (let i = 0; i < 40 && (await holds()) === 0; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(60); }
+  assert.equal(await holds(), 1, 'held once');
+  const at = await page.evaluate(() => window.__stops.holdingAt);
+  assert.equal(at, 0.5, 'first stop: the brain out of the globe');
+  const y0 = await page.evaluate(() => scrollY);
+  for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 200); await page.waitForTimeout(80); }
+  assert.ok(Math.abs((await page.evaluate(() => scrollY)) - y0) <= 2, 'stays put while holding');
+  assert.ok(await page.evaluate(() => document.body.classList.contains('is-holding')), 'hold bar shows');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => window.__stops.holdingAt), null, 'released');
+  for (let i = 0; i < 40 && (await holds()) === 1; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(60); }
+  assert.equal(await page.evaluate(() => window.__stops.holdingAt), 1, 'next stop: the top view');
+  await page.waitForTimeout(1800);
+  const before = await holds();
+  await page.click('.dots a[data-for="contact"]');
+  await page.waitForTimeout(2500);
+  assert.equal(await holds(), before, 'dot jump is not held');
+  assert.equal(await page.evaluate(() => document.body.dataset.section), 'contact');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('tap the brain to shake it', async () => {
+  const { ctx, page, errors } = await open();
+  assert.equal(await page.evaluate(() => window.__portfolio.core.shakeLevel()), 0);
+  await page.mouse.click(640, 300);
+  await page.waitForTimeout(100);
+  const lvl = await page.evaluate(() => window.__portfolio.core.shakeLevel());
+  assert.ok(lvl > 0, `shake level ${lvl}`);
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => window.__portfolio.core.shakeLevel()), 0, 'shake settles');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('uses the Blender brain; falls back to the generated one if it cannot load', async () => {
+  const a = await open();
+  assert.equal(await a.page.evaluate(() => window.__portfolio.brainSource), 'blender');
+  assert.deepEqual(a.errors, []);
+  await a.ctx.close();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(/brain-points\.bin/, (r) => r.abort());
+  await page.route(/fonts\./, (r) => r.abort());
+  await page.goto(URL_);
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => window.__portfolio?.brainSource), 'generated');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('work section: brain morphs into one career pose per role', async () => {
+  const { ctx, page, errors } = await open();
+  assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 5, 'brain + 3 poses + globe');
+  const goto = (pos) => page.evaluate(async (pos) => {
+    const tops = ['hero', 'what', 'work', 'how', 'proof', 'contact'].map((id) => document.getElementById(id).offsetTop);
+    const i = Math.floor(pos), f = pos - i;
+    scrollTo(0, tops[i] + (tops[i + 1] - tops[i]) * f);
+  }, pos);
+  const [W0, W1] = await page.evaluate(async () => (await import('/src/choreography.js')).WORK_BAND);
+  for (const role of [0, 1, 2]) {
+    const pos = W0 + ((role + 0.5) * (W1 - W0)) / 3;
+    await goto(pos);
+    await page.waitForTimeout(900);
+    const st = await page.evaluate(() => window.__portfolio.core.morphWeights());
+    assert.ok(st[role + 1] > 0.99, `pos ${pos}: weights ${st}`);
+    const active = await page.evaluate(() => [...document.querySelectorAll('.role')].findIndex((r) => r.classList.contains('is-active')));
+    assert.equal(active, role, `pos ${pos}: active card ${active}`);
+    const card = await page.locator('#work .card').boundingBox();
+    assert.ok(card.y >= 0 && card.y + card.height <= 800, `pos ${pos}: work card off screen (${card.y}, ${card.height})`);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/pose-${role + 1}.png` });
+  }
+  await goto(0);
+  await page.waitForTimeout(900);
+  assert.ok((await page.evaluate(() => window.__portfolio.core.morphWeights()))[4] > 0.99, 'snow globe again at the top');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('opens on a snow globe; scrolling shakes it and the brain comes out', async () => {
+  const { ctx, page, errors } = await open();
+  const w = () => page.evaluate(() => window.__portfolio.core.morphWeights());
+  const goto = (pos) => page.evaluate((pos) => {
+    const tops = ['hero', 'what', 'work', 'how', 'proof', 'contact'].map((id) => document.getElementById(id).offsetTop);
+    const i = Math.min(tops.length - 2, Math.floor(pos));
+    scrollTo(0, tops[i] + (tops[i + 1] - tops[i]) * (pos - i));
+  }, pos);
+  assert.ok((await w())[4] > 0.99, 'globe first');
+  assert.equal(await page.evaluate(() => document.body.dataset.stage), 'globe');
+  assert.ok(await page.locator('.tagline .t-globe').evaluate((e) => getComputedStyle(e).opacity === '1'), 'shake line shows');
+  assert.ok(await page.locator('.backdrop-name').isVisible());
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-0-globe.png` });
+  await goto(0.25);
+  await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => window.__portfolio.frame().shake) > 0.8, 'shaking');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-1-shake.png` });
+  await goto(0.3);
+  await page.waitForTimeout(250);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-2-burst.png` });
+  await goto(0.45);
+  await page.waitForTimeout(1200);
+  assert.ok((await w())[0] > 0.99, 'brain out');
+  assert.equal(await page.evaluate(() => document.body.dataset.stage), 'brain');
+  const tag = await page.locator('.tagline .t-brain').boundingBox();
+  assert.ok(tag && tag.y > 0 && tag.y < 800, 'tagline still pinned on screen');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-3-brain.png` });
+  await goto(5);
+  await page.waitForTimeout(1200);
+  assert.ok((await w())[4] > 0.99, 'back into the globe at contact');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-9-contact.png` });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await browser.close();
+server.close();
+console.log(failures ? `# fail ${failures}` : '# pass all');
+process.exit(failures ? 1 : 0);

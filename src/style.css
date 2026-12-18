@@ -1,0 +1,402 @@
+:root {
+  --bg: #05060a;
+  --ink: #e9ecf5;
+  --muted: #8a90a6;
+  --cyan: #4de2ff;
+  --violet: #8b5cf6;
+  --accent: linear-gradient(90deg, var(--cyan), var(--violet));
+  --card: rgba(12, 14, 24, 0.62);
+  --line: rgba(255, 255, 255, 0.08);
+  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+body {
+  margin: 0;
+  background: radial-gradient(120% 80% at 50% 0%, #0c1022 0%, var(--bg) 60%) fixed, var(--bg);
+  color: var(--ink);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 400;
+  line-height: 1.55;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Layers: name (0) · canvas (1) · content (2) ---------- */
+/* The intro is tall; the name and the intro text stay pinned while it scrolls. */
+:root { --hero-h: 220vh; }
+@supports (height: 1svh) { :root { --hero-h: 220svh; } }
+
+/* The name: a bright title pinned at the top, in front of the scene, with
+   the globe framed below it. Wraps to two lines on narrow phones. */
+.backdrop-name {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--hero-h);
+  margin: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.backdrop-name > span {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  display: grid;
+  place-content: start center;
+  padding: 6vh 4vw 0;
+  padding-top: 6svh;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: clamp(2.8rem, 8.6vw, 8rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: 0.03em;
+  color: transparent;
+  background: linear-gradient(90deg, #fff 0%, #dff6ff 35%, var(--cyan) 70%, var(--violet) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 22px rgba(77, 226, 255, 0.35));
+  user-select: none;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  z-index: 1;
+  pointer-events: none;
+}
+
+main { position: relative; z-index: 2; }
+
+.no-webgl #scene { display: none; }
+.no-webgl body {
+  background:
+    radial-gradient(40% 35% at 70% 30%, rgba(77, 226, 255, 0.18), transparent 70%),
+    radial-gradient(45% 40% at 25% 70%, rgba(139, 92, 246, 0.2), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* ---------- Sections ---------- */
+.panel {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  padding: 12vh 7vw;
+}
+.panel--left { justify-content: flex-start; }
+.panel--right { justify-content: flex-end; }
+.panel--center { justify-content: center; text-align: center; align-items: flex-end; padding-bottom: 16vh; }
+
+.panel.panel--hero {
+  display: block;
+  height: var(--hero-h);
+  padding: 0;
+  text-align: center;
+}
+.hero-pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 7vw 4.5vh;
+}
+
+/* Two lines share one spot and cross-fade: the globe's, then the brain's.
+   Without JS only the brain's line shows. */
+.tagline, .scroll-hint { display: grid; }
+.t-globe, .t-brain { grid-area: 1 / 1; transition: opacity 0.6s var(--ease); }
+.t-globe { opacity: 0; }
+.js body[data-stage='globe'] .t-globe { opacity: 1; }
+.js body[data-stage='globe'] .t-brain { opacity: 0; }
+
+.eyebrow {
+  margin: 0 0 0.9rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tagline {
+  margin: 0;
+  font-size: clamp(1.4rem, 3.2vw, 2.4rem);
+  font-weight: 300;
+  letter-spacing: -0.01em;
+}
+.tagline > span, .big {
+  background: linear-gradient(90deg, #fff 0%, #cfefff 40%, var(--cyan) 70%, var(--violet) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.scroll-hint {
+  margin: 4vh 0 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.scroll-hint::after {
+  content: '';
+  display: block;
+  width: 1px;
+  height: 42px;
+  margin: 0.8rem auto 0;
+  background: linear-gradient(var(--cyan), transparent);
+  animation: drip 2s var(--ease) infinite;
+}
+@keyframes drip { 0% { transform: scaleY(0); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
+
+.card {
+  width: min(520px, 100%);
+  padding: clamp(1.4rem, 3vw, 2.4rem);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+h2 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.big { font-size: clamp(2.4rem, 7vw, 5.5rem); font-weight: 800; letter-spacing: -0.04em; }
+.lead { margin: 0 0 1.4rem; color: #c3c8d8; }
+
+.steps, .roles, .flow { list-style: none; margin: 0; padding: 0; }
+.steps li, .roles li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--line);
+}
+.steps strong, .roles strong { font-weight: 600; }
+.steps span, .roles li > span:not(.when) { color: var(--muted); font-size: 0.95rem; }
+.steps { counter-reset: s; }
+.steps li { grid-template-columns: 2.2rem 1fr; }
+.steps li::before {
+  counter-increment: s;
+  content: '0' counter(s);
+  grid-row: span 2;
+  font-size: 0.8rem;
+  color: var(--cyan);
+  padding-top: 0.2rem;
+}
+
+.role { position: relative; padding-left: 1rem !important; transition: opacity 0.5s var(--ease); }
+.role::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 1.15rem; bottom: 1.1rem;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--line);
+  transition: background 0.5s var(--ease);
+}
+.role.is-active::before { background: var(--accent); }
+body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
+.when { font-size: 0.75rem; letter-spacing: 0.12em; color: var(--cyan); }
+.role em { font-style: normal; color: var(--ink); }
+
+.flow { display: grid; gap: 0.9rem; margin-bottom: 1.4rem; }
+.flow li {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.flow li + li { position: relative; }
+/* A small arrow between steps: one leads to the next. */
+.flow li + li::before {
+  content: '';
+  position: absolute;
+  left: 50%; top: -0.72rem;
+  width: 0.42rem; height: 0.42rem;
+  border-right: 1.5px solid var(--cyan);
+  border-bottom: 1.5px solid var(--cyan);
+  transform: translateX(-50%) rotate(45deg);
+  opacity: 0.8;
+}
+.quote { margin: 0; font-style: italic; color: var(--muted); }
+
+/* Proof: numbers, projects, the résumé. */
+.card--wide { width: min(680px, 100%); }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; margin: 0 0 1.3rem; }
+.stats div { padding: 0.7rem 0.75rem; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.02); }
+.stats dt {
+  font-size: clamp(1.3rem, 2.2vw, 1.7rem); font-weight: 700; letter-spacing: -0.02em;
+  background: linear-gradient(90deg, #fff, var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.stats dd { margin: 0.1rem 0 0; font-size: 0.78rem; color: var(--muted); line-height: 1.3; }
+.projects { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem 1.2rem; }
+.projects li { display: grid; gap: 0.15rem; align-content: start; padding-top: 0.7rem; border-top: 1px solid var(--line); }
+.projects strong { font-weight: 600; font-size: 0.98rem; }
+.projects li > span:not(.when) { color: var(--muted); font-size: 0.85rem; line-height: 1.45; }
+.edu { margin: 0 0 1.2rem; font-size: 0.8rem; color: var(--muted); }
+.btn {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.75rem 1.4rem; border-radius: 999px;
+  font-weight: 600; font-size: 0.92rem; color: #05060a; text-decoration: none;
+  background: linear-gradient(90deg, #fff, var(--cyan) 60%, #a78bfa);
+  box-shadow: 0 0 24px rgba(77, 226, 255, 0.3);
+  transition: transform 0.3s var(--ease), box-shadow 0.3s;
+}
+.btn::before { content: '↓'; font-weight: 700; }
+.btn:hover, .btn:focus-visible { transform: translateY(-2px); box-shadow: 0 0 34px rgba(77, 226, 255, 0.5); outline: none; }
+
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.8rem; margin: 2rem 0; }
+.links a {
+  color: var(--ink);
+  text-decoration: none;
+  padding: 0.75rem 1.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  transition: border-color 0.3s, background 0.3s;
+}
+.links a:hover, .links a:focus-visible { border-color: var(--cyan); background: rgba(77, 226, 255, 0.08); outline: none; }
+.fine { color: var(--muted); font-size: 0.8rem; }
+.addr { color: var(--muted); font-size: 0.9rem; margin: 0 0 0.6rem; user-select: all; }
+.shake { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  .big:hover .shake, .shake:hover { animation: wiggle 0.5s ease-in-out 2; }
+}
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-6deg) translateX(-3px); }
+  40% { transform: rotate(5deg) translateX(3px); }
+  60% { transform: rotate(-4deg) translateX(-2px); }
+  80% { transform: rotate(3deg) translateX(1px); }
+}
+
+/* The work section is tall; its card stays pinned while the figure morphs
+   through one pose per role (WORK_BAND in choreography.js). */
+#work { min-height: 280vh; align-items: flex-start; }
+#work .card { position: sticky; top: 12vh; }
+
+/* ---------- Section dots ---------- */
+.dots {
+  position: fixed;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  gap: 14px;
+  z-index: 3;
+}
+.dots a {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  transition: transform 0.3s var(--ease), background 0.3s;
+}
+.dots a.is-active { background: var(--cyan); transform: scale(1.6); }
+
+/* ---------- Reveal ---------- */
+.js .reveal { opacity: 0; transform: translateY(36px); transition: opacity 1s var(--ease), transform 1s var(--ease); }
+.reveal.is-visible { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .js .reveal { transform: none; transition: opacity 0.4s linear; }
+  .scroll-hint::after { animation: none; }
+}
+
+/* ---------- Phones: portrait ---------- */
+/* Scene renders in the upper part (see layoutView in main.js); compact
+   cards sit at the bottom so the 3D stays visible above them. */
+@media (max-width: 767px) and (orientation: portrait) {
+  #work { align-items: flex-end; }
+  #work .card { top: auto; bottom: 5svh; }
+  .roles li:not(.is-active) > span:not(.when), #work .lead { display: none; } /* keep the pinned card short */
+  .panel { align-items: flex-end; padding: 0 4vw 5svh; }
+  .panel--left, .panel--right { justify-content: center; }
+  .hero-pin { padding: 0 4vw 7svh; }
+  .panel--center { padding-bottom: 8svh; }
+  .dots { display: none; }
+
+  .backdrop-name > span { font-size: 17vw; padding-top: 7svh; }
+  .tagline { font-size: 1.35rem; }
+  .scroll-hint { margin-top: 2.5svh; }
+
+  .card {
+    width: 100%;
+    padding: 1.1rem 1.15rem;
+    border-radius: 16px;
+    background: rgba(10, 12, 20, 0.58);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .eyebrow { font-size: 0.68rem; margin-bottom: 0.5rem; }
+  h2 { font-size: 1.28rem; margin-bottom: 0.6rem; }
+  .lead { font-size: 0.9rem; line-height: 1.45; margin-bottom: 0.8rem; }
+  .steps li, .roles li { padding: 0.5rem 0; }
+  .steps strong, .roles strong { font-size: 0.92rem; }
+  .steps span, .roles li > span:not(.when) { font-size: 0.8rem; line-height: 1.4; }
+  .steps li { grid-template-columns: 1.8rem 1fr; }
+  .role::before { top: 0.75rem; bottom: 0.7rem; }
+  .flow { gap: 0.45rem; margin-bottom: 0.9rem; }
+  .flow li { padding: 0.6rem 0.8rem; font-size: 0.9rem; }
+  .flow { gap: 0.75rem; }
+  .flow li + li::before { top: -0.62rem; width: 0.36rem; height: 0.36rem; }
+  .big { font-size: 2.7rem; }
+  .links { margin: 1.3rem 0; }
+  .stats { grid-template-columns: repeat(2, 1fr); gap: 0.45rem; margin-bottom: 0.9rem; }
+  .stats div { padding: 0.5rem 0.6rem; }
+  .projects { grid-template-columns: 1fr; gap: 0.55rem; margin-bottom: 0.8rem; }
+  .projects li { padding-top: 0.5rem; }
+  .projects strong { font-size: 0.9rem; }
+  .projects li > span:not(.when) { font-size: 0.78rem; }
+  .edu { font-size: 0.72rem; margin-bottom: 0.9rem; }
+}
+
+/* ---------- Phones: landscape (short screens) ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  #work .card { position: static; } /* taller than the screen: let it scroll */
+  .panel { padding: 5svh 5vw; }
+  .card { width: min(56vw, 480px); padding: 1rem 1.2rem; }
+  .eyebrow { font-size: 0.66rem; margin-bottom: 0.4rem; }
+  h2 { font-size: 1.2rem; margin-bottom: 0.5rem; }
+  .lead { font-size: 0.85rem; margin-bottom: 0.6rem; }
+  .steps li, .roles li { padding: 0.4rem 0; }
+  .steps span, .roles li > span:not(.when) { font-size: 0.78rem; }
+  .flow li { padding: 0.5rem 0.8rem; font-size: 0.85rem; }
+  .big { font-size: 2.6rem; }
+  .dots { right: 10px; gap: 10px; }
+  .hero-pin { padding-bottom: 4svh; }
+  .backdrop-name > span { font-size: 6.5vw; padding-top: 4svh; }
+  .scroll-hint { display: none; }
+  .panel--center { padding-bottom: 4svh; }
+  .big { font-size: 2.2rem; margin-bottom: 0; }
+  .panel--center .eyebrow { display: none; }
+  .panel--center .links { margin: 0.8rem 0 0.4rem; }
+  .panel--center .fine { margin: 0; }
+  .card--wide { width: min(72vw, 640px); }
+  .stats dt { font-size: 1.1rem; }
+  .projects li > span:not(.when) { font-size: 0.74rem; }
+}
+
+/* Scroll stops: a thin bar fills across the top while the page holds. */
+.hold-bar {
+  position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 20;
+  background: linear-gradient(90deg, var(--cyan), var(--violet));
+  transform: scaleX(0); transform-origin: left; opacity: 0;
+  pointer-events: none;
+}
+.is-holding .hold-bar { opacity: 0.9; animation: hold-fill 1.6s linear forwards; }
+@keyframes hold-fill { to { transform: scaleX(1); } }
