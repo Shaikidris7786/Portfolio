@@ -131,6 +131,20 @@ await check('no WebGL: readable fallback, no errors', async () => {
   await ctx.close();
 });
 
+await check('no JavaScript: content still readable', async () => {
+  const { ctx, page } = await open({ javaScriptEnabled: false });
+  const op = await page.locator('#what .card').evaluate((el) => getComputedStyle(el).opacity);
+  assert.equal(op, '1', `card opacity ${op}`);
+  await ctx.close();
+});
+
+await check('no dead contact links are shown', async () => {
+  const { ctx, page } = await open();
+  const dead = await page.locator('#contact a[href="#"]:visible').count();
+  assert.equal(dead, 0, `${dead} visible links go nowhere`);
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');

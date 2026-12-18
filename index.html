@@ -11,6 +11,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="src/style.css">
+  <script>
+    // Hide-then-reveal only when JS runs; if the module never starts
+    // (blocked, file://, old browser), show everything after 3s.
+    document.documentElement.classList.add('js');
+    setTimeout(function () { if (!window.__portfolio) document.documentElement.classList.remove('js'); }, 3000);
+  </script>
 </head>
 <body data-section="hero">
   <!-- Huge name sits behind the 3D canvas; the canvas is transparent. -->

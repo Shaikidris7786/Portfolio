@@ -211,6 +211,8 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
 }
 .links a:hover, .links a:focus-visible { border-color: var(--cyan); background: rgba(77, 226, 255, 0.08); outline: none; }
 .fine { color: var(--muted); font-size: 0.8rem; }
+/* Contact links still waiting for a real URL stay hidden until filled in. */
+.links a[data-todo] { display: none; }
 
 /* ---------- Section dots ---------- */
 .dots {
@@ -231,10 +233,10 @@ body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
 .dots a.is-active { background: var(--cyan); transform: scale(1.6); }
 
 /* ---------- Reveal ---------- */
-.reveal { opacity: 0; transform: translateY(36px); transition: opacity 1s var(--ease), transform 1s var(--ease); }
+.js .reveal { opacity: 0; transform: translateY(36px); transition: opacity 1s var(--ease), transform 1s var(--ease); }
 .reveal.is-visible { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) {
-  .reveal { transform: none; transition: opacity 0.4s linear; }
+  .js .reveal { transform: none; transition: opacity 0.4s linear; }
   .scroll-hint::after { animation: none; }
 }
 
