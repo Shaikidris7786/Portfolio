@@ -219,7 +219,7 @@ h2 {
   transition: background 0.5s var(--ease);
 }
 .role.is-active::before { background: var(--accent); }
-body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
+body[data-section='work'] .role:not(.is-active) { opacity: 0.6; }
 
 /* Roles are clickable (main.js jumps the figure to that pose). */
 .role { cursor: pointer; border-radius: 8px; }
@@ -307,6 +307,69 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
 #work { min-height: 280vh; align-items: flex-start; }
 #work .card { position: sticky; top: 12vh; }
 
+/* Every other card holds still for a stretch of scrolling once it arrives
+   (--hold), so it can be read; main.js holds the 3D still for the same
+   stretch. A card taller than the screen scrolls until its end shows, then
+   holds (main.js sets --pin-top). */
+:root { --hold: 90vh; }
+@supports (height: 1svh) { :root { --hold: 90svh; } }
+.panel.panel--pinned { display: block; padding: 0; }
+/* The hold is a spacer, not padding: a sticky box only travels within its
+   section's content box. */
+.panel--pinned::after { content: ''; display: block; height: var(--hold); }
+.pin {
+  position: sticky;
+  top: var(--pin-top, 0px);
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  padding: 5vh 7vw; /* centred anyway; a small margin keeps tall cards from overflowing */
+}
+/* Reading meter: a thin line along the card's foot fills while it holds. */
+.panel--pinned .card { position: relative; }
+.panel--pinned .card::after {
+  content: '';
+  position: absolute;
+  left: 1.4rem; right: 1.4rem; bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scaleX(var(--read, 0));
+  transform-origin: left;
+  opacity: 0.75;
+}
+
+/* Roles: the one on screen is open, the others fold to date and title, so
+   all three show at once. */
+.role-more { display: grid; grid-template-rows: 1fr; }
+.role-more > span { overflow: hidden; min-height: 0; }
+.js .role-more { grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.5s var(--ease), opacity 0.4s var(--ease); }
+.js .role.is-active .role-more,
+.js .roles:not(:has(.is-active)) .role:first-child .role-more { grid-template-rows: 1fr; opacity: 1; }
+
+/* Where you are in the roles, and that there is more below. */
+.role-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.role-count { font-variant-numeric: tabular-nums; letter-spacing: 0.08em; white-space: nowrap; }
+.role-count b { color: var(--cyan); }
+.role-rail { flex: 1; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.role-rail i { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--roles, 0)); transform-origin: left; }
+.role-next { white-space: nowrap; display: inline-flex; align-items: center; gap: 0.4rem; }
+.role-next::after { content: '↓'; color: var(--cyan); font-weight: 700; display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  .role-next::after { animation: bob 1.6s var(--ease) infinite; }
+}
+@keyframes bob { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
+
 /* ---------- Section dots ---------- */
 .dots {
   position: fixed;
@@ -368,7 +431,7 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   .projects li > span:not(.when) { font-size: 0.93rem; }
   .edu { font-size: 0.85rem; }
   /* The results card is the tallest: keep it inside a 1280x800 screen. */
-  #results { padding-top: 5vh; padding-bottom: 5vh; }
+  #results .pin { padding-top: 5vh; padding-bottom: 5vh; }
   #results .card { padding: 1.6rem 2rem 1.7rem; }
   #results h2 { margin-bottom: 0.8rem; }
   #results .stats { margin-bottom: 1rem; }
@@ -402,8 +465,10 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   /* Keep the pinned card short: only the role for the figure on screen. */
   #work .lead { display: none; }
   #what .steps span { display: none; } /* step titles only: room for the network above */
-  .js .roles li:not(.is-active) { display: none; }
-  .js .roles:not(:has(.is-active)) li:first-child { display: grid; }
+  :root { --hold: 70svh; }
+  .pin { align-items: flex-end; justify-content: center; padding: 0 4vw 5svh; }
+  .role-nav { margin-top: 0.5rem; padding-top: 0.6rem; font-size: 0.74rem; }
+  .roles .when { font-size: 0.68rem; }
   #work h2 { margin-bottom: 0.4rem; }
   .panel { align-items: flex-end; padding: 0 4vw 5svh; }
   .panel--left, .panel--right { justify-content: center; }
@@ -449,7 +514,8 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
 /* ---------- Phones: landscape (short screens) ---------- */
 @media (orientation: landscape) and (max-height: 500px) {
   #work .card { position: static; } /* taller than the screen: let it scroll */
-  .panel { padding: 5svh 5vw; }
+  .panel, .pin { padding: 5svh 5vw; }
+  :root { --hold: 60svh; }
   .card { width: min(56vw, 480px); padding: 1rem 1.2rem; }
   .eyebrow { font-size: 0.66rem; margin-bottom: 0.4rem; }
   h2 { font-size: 1.2rem; margin-bottom: 0.5rem; }
@@ -493,4 +559,130 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   #contact .links { gap: 0.5rem; margin: 0.9rem 0 0.7rem; }
   #contact .links a { padding: 0.5rem 0.95rem; font-size: 0.85rem; }
   #contact .addr { font-size: 0.8rem; }
+}
+
+/* ---------- Top action bar + contact form (dialog) ---------- */
+/* Self-contained block: LinkedIn / Resume pills fixed at the top-right, and
+   the "Send me a message" dialog in the contact section (see src/contact.js). */
+.topbar {
+  position: fixed;
+  top: 20px;
+  right: 28px;
+  z-index: 4;
+  display: flex;
+  gap: 0.55rem;
+}
+.topbar-btn,
+.contact-open,
+.contact-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font: 600 0.88rem/1 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  text-decoration: none;
+  padding: 0.62rem 1.05rem;
+  background: rgba(10, 12, 20, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: border-color 0.3s, background 0.3s, color 0.3s;
+}
+.topbar-btn:hover, .topbar-btn:focus-visible,
+.contact-open:hover, .contact-open:focus-visible,
+.contact-actions button:hover, .contact-actions button:focus-visible {
+  border-color: var(--cyan);
+  background: rgba(77, 226, 255, 0.1);
+  outline: none;
+}
+.topbar-ico { color: var(--cyan); font-weight: 800; }
+
+/* Contact: the button under the links; the form opens as a modal dialog. */
+.contact-cta { margin: -0.6rem 0 1.2rem; }
+.contact-open {
+  font-size: 0.95rem;
+  padding: 0.75rem 1.4rem;
+  color: #fff;
+  border-color: rgba(77, 226, 255, 0.45);
+  background: rgba(77, 226, 255, 0.08);
+}
+.contact-open::before { content: '✉'; color: var(--cyan); font-weight: 400; }
+
+.contact-dialog {
+  width: min(480px, calc(100vw - 2rem));
+  max-height: calc(100svh - 2rem);
+  padding: 0;
+  color: #e6eaf2;
+  background: rgba(8, 10, 18, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  text-align: left;
+  overflow: auto;
+}
+.contact-dialog::backdrop { background: rgba(3, 4, 8, 0.6); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.contact-form { display: grid; gap: 0.85rem; padding: clamp(1.3rem, 3vw, 2rem); margin: 0; }
+.contact-title { margin: 0; font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; }
+.contact-sub { margin: -0.4rem 0 0.2rem; color: #b4bccd; font-size: 0.9rem; }
+.contact-field { display: grid; gap: 0.35rem; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #b4bccd; }
+.contact-field input,
+.contact-field textarea {
+  width: 100%;
+  font: 400 1rem/1.4 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 0.7rem 0.85rem;
+  transition: border-color 0.2s, background 0.2s;
+}
+.contact-field textarea { resize: vertical; min-height: 7.5rem; }
+.contact-field input:focus,
+.contact-field textarea:focus { outline: none; border-color: var(--cyan); background: rgba(77, 226, 255, 0.05); }
+.contact-status { margin: 0; min-height: 1.3em; font-size: 0.9rem; color: #b4bccd; }
+.contact-status:empty { display: none; }
+.contact-status[data-state="sent"] { color: var(--cyan); }
+.contact-status[data-state="error"] { color: #ffb4b4; }
+.contact-status a { color: var(--cyan); }
+.contact-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.2rem; }
+.contact-actions .contact-send {
+  color: #05060a;
+  background: var(--cyan);
+  border-color: var(--cyan);
+  padding-inline: 1.5rem;
+}
+.contact-actions .contact-send:hover,
+.contact-actions .contact-send:focus-visible { background: #8beeff; border-color: #8beeff; }
+.contact-actions .contact-send:disabled { opacity: 0.6; cursor: progress; }
+
+/* Portrait phones: small pills; the name moves down a touch to clear them. */
+@media (max-width: 767px) and (orientation: portrait) {
+  .topbar { top: 8px; right: 10px; gap: 0.4rem; }
+  .topbar-btn { font-size: 0.78rem; padding: 0.4rem 0.72rem; gap: 0.3rem; }
+  /* The centred name starts just under the pills (its text box clears them). */
+  .backdrop-name > span { padding-top: calc(7svh + 8px); }
+  .contact-cta { margin: -0.4rem 0 0.9rem; }
+  .contact-open { font-size: 0.88rem; padding: 0.6rem 1.1rem; }
+  .contact-dialog { width: calc(100vw - 1rem); max-height: calc(100svh - 1rem); border-radius: 16px; }
+  .contact-form { padding: 1.15rem; gap: 0.7rem; }
+  .contact-field textarea { min-height: 6rem; }
+}
+/* Landscape phones: compact pills clear of the small name at the top-left. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .topbar { top: 10px; right: 14px; }
+  .topbar-btn { font-size: 0.78rem; padding: 0.4rem 0.75rem; }
+  .contact-form { gap: 0.55rem; padding: 1rem 1.2rem; }
+  .contact-field textarea { min-height: 4.5rem; }
+}
+/* Short portrait phones (iPhone SE): a smaller button keeps room for the globe. */
+@media (max-width: 767px) and (orientation: portrait) and (max-height: 700px) {
+  .contact-cta { margin: -0.2rem 0 0.6rem; }
+  .contact-open { font-size: 0.82rem; padding: 0.5rem 0.95rem; }
 }

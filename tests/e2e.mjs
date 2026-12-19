@@ -39,6 +39,8 @@ async function open(opts = {}, init) {
   page.on('pageerror', (e) => errors.push(e.message));
   if (init) await page.addInitScript(init);
   await page.goto(URL_);
+  // Wait until the page has started (3D or fallback), however busy the machine is.
+  await page.waitForFunction(() => window.__portfolio, null, { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(400);
   return { ctx, page, errors };
 }
@@ -313,7 +315,7 @@ await check('opens on a snow globe; scrolling shakes it and the brain comes out'
   const goto = (pos) => page.evaluate((pos) => {
     const tops = ['hero', 'what', 'work', 'results', 'how', 'contact'].map((id) => document.getElementById(id).offsetTop);
     const i = Math.min(tops.length - 2, Math.floor(pos));
-    scrollTo(0, tops[i] + (tops[i + 1] - tops[i]) * (pos - i));
+    scrollTo({ top: tops[i] + (tops[i + 1] - tops[i]) * (pos - i), behavior: 'instant' });
   }, pos);
   assert.ok((await w())[4] > 0.99, 'globe first');
   assert.equal(await page.evaluate(() => document.body.dataset.stage), 'globe');
@@ -384,6 +386,126 @@ for (const [w, h] of [[1280, 800], [1440, 900]]) {
     await ctx.close();
   });
 }
+
+for (const [label, opts] of [['desktop', {}], ['portrait phone', { ...devices['iPhone 13'] }]]) {
+  await check(`${label}: each card holds on screen for a stretch of scrolling, and the scene with it`, async () => {
+    const { ctx, page, errors } = await open(opts);
+    for (const id of ['what', 'results', 'how']) {
+      // A card taller than the screen scrolls until its end shows, then holds.
+      const top = await page.evaluate((id) => { const s = document.getElementById(id); return s.offsetTop + Math.max(0, s.querySelector('.pin').offsetHeight - innerHeight); }, id);
+      await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), top);
+      await page.waitForTimeout(1500); // let the card's reveal finish
+      const seen = [];
+      for (const dy of [0, 0.25, 0.5]) {
+        await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), top + Math.round(dy * (await page.evaluate(() => innerHeight))));
+        await page.waitForTimeout(150);
+        seen.push(await page.evaluate((id) => [document.querySelector(`#${id} .card`).getBoundingClientRect().top, window.__portfolio.progress()], id));
+      }
+      const [first] = seen;
+      for (const [y, p] of seen) {
+        assert.ok(Math.abs(y - first[0]) < 2, `${id}: card moved ${first[0]} -> ${y}`);
+        assert.ok(Math.abs(p - first[1]) < 1e-6, `${id}: scene moved ${first[1]} -> ${p}`);
+      }
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}
+
+await check('portrait phone: all three roles show, only the one on screen is open', async () => {
+  const { ctx, page, errors } = await open({ ...devices['iPhone 13'] });
+  for (const role of [0, 1, 2]) {
+    await page.evaluate(async (i) => {
+      const { rolePos } = await import('/src/choreography.js');
+      scrollTo({ top: window.__portfolio.scrollYForPos(rolePos(i)), behavior: 'instant' });
+    }, role);
+    await page.waitForTimeout(900);
+    const st = await page.evaluate(() => [...document.querySelectorAll('.role')].map((r) => [r.getBoundingClientRect().height > 0, r.querySelector('.role-more').getBoundingClientRect().height]));
+    st.forEach(([shown, more], i) => {
+      assert.ok(shown, `role ${i} hidden`);
+      assert.ok(i === role ? more > 10 : more < 1, `role ${role} on screen: role ${i} detail height ${more}`);
+    });
+    assert.equal(await page.locator('.role-count b').innerText(), String(role + 1));
+    assert.match(await page.locator('.role-next').innerText(), role < 2 ? /Scroll for the 20\d\d role/ : /what I delivered/);
+    const card = await page.locator('#work .card').boundingBox();
+    assert.ok(card.y >= 0 && card.y + card.height <= 844, `card off screen (${card.y}, ${card.height})`);
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('top bar: LinkedIn and Resume pills, clear of the name on phones', async () => {
+  for (const [label, opts] of [['desktop', {}], ['iPhone 13', devices['iPhone 13']], ['iPhone SE', devices['iPhone SE']]]) {
+    const { ctx, page, errors } = await open(opts);
+    const bar = page.locator('header.topbar');
+    assert.ok(await bar.isVisible(), `${label}: top bar hidden`);
+    const li = bar.locator('a', { hasText: 'LinkedIn' });
+    assert.equal(await li.getAttribute('href'), 'https://www.linkedin.com/in/shaikidris03');
+    assert.equal(await li.getAttribute('target'), '_blank');
+    const cv = bar.locator('a', { hasText: 'Resume' });
+    assert.equal(await cv.getAttribute('href'), 'assets/Shaik_Idris_Resume.pdf');
+    assert.equal(await cv.getAttribute('download'), 'Shaik_Idris_Resume.pdf');
+    if (label !== 'desktop') {
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await page.waitForTimeout(200);
+      const [b, rects] = await page.evaluate(() => {
+        const r = document.createRange();
+        r.selectNodeContents(document.querySelector('.backdrop-name > span'));
+        const t = document.querySelector('.topbar').getBoundingClientRect();
+        return [{ l: t.left, t: t.top, r: t.right, b: t.bottom }, [...r.getClientRects()].map((x) => ({ l: x.left, t: x.top, r: x.right, b: x.bottom }))];
+      });
+      assert.ok(rects.length > 0, 'name has text boxes');
+      for (const n of rects) {
+        const hit = n.l < b.r && n.r > b.l && n.t < b.b && n.b > b.t;
+        assert.ok(!hit, `${label}: top bar ${JSON.stringify(b)} overlaps the name ${JSON.stringify(n)}`);
+      }
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+await check('contact form: opens a Netlify form in a dialog and sends it', async () => {
+  const { ctx, page, errors } = await open();
+  const posts = [];
+  await page.route('**/*', (r) => {
+    const req = r.request();
+    if (req.method() === 'POST') { posts.push({ url: req.url(), body: req.postData() || '' }); return r.fulfill({ status: 200, body: 'ok' }); }
+    return r.fallback();
+  });
+  await scrollTo(page, 'contact');
+  const dialog = page.locator('#contact dialog');
+  assert.equal(await dialog.isVisible(), false, 'dialog starts closed');
+  await page.locator('#contact button', { hasText: 'Send me a message' }).click();
+  assert.ok(await dialog.isVisible(), 'dialog opens');
+  const form = dialog.locator('form');
+  assert.equal(await form.getAttribute('data-netlify'), 'true');
+  assert.equal(await form.getAttribute('name'), 'contact');
+  assert.equal(await form.getAttribute('netlify-honeypot'), 'bot-field');
+  assert.equal(await form.locator('input[type="hidden"][name="form-name"]').getAttribute('value'), 'contact');
+  assert.equal(await form.locator('[name="bot-field"]').count(), 1, 'honeypot');
+  for (const n of ['name', 'email', 'message']) assert.ok(await form.locator(`[name="${n}"]`).evaluate((el) => el.required), `${n} required`);
+  // Empty submit is blocked by native validation.
+  await form.locator('button[type="submit"]').click();
+  assert.equal(posts.length, 0, 'empty form must not post');
+  // Clicking inside the dialog must not shake the scene.
+  await dialog.locator('h3').click();
+  assert.equal(await page.evaluate(() => window.__portfolio.core.shakeLevel()), 0, 'click in dialog shook the scene');
+  await form.locator('[name="name"]').fill('Test Person');
+  await form.locator('[name="email"]').fill('test@example.com');
+  await form.locator('[name="message"]').fill('Hello there, shall we shake things up?');
+  await form.locator('button[type="submit"]').click();
+  await page.waitForFunction(() => /on its way/.test(document.querySelector('.contact-status')?.textContent || ''), null, { timeout: 3000 });
+  assert.equal(posts.length, 1, `posts: ${posts.length}`);
+  assert.match(posts[0].body, /(^|&)form-name=contact(&|$)/);
+  assert.match(posts[0].body, /email=test%40example\.com/);
+  // Escape closes it and focus returns to the button.
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.isVisible(), false, 'Escape closes the dialog');
+  assert.ok(await page.evaluate(() => document.activeElement?.classList.contains('contact-open')), 'focus back on the button');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
 
 await browser.close();
 server.close();

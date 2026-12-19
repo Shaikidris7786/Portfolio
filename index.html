@@ -32,6 +32,11 @@
     <a href="#contact" data-for="contact" aria-label="Contact"></a>
   </nav>
 
+  <header class="topbar">
+    <a class="topbar-btn" href="https://www.linkedin.com/in/shaikidris03" target="_blank" rel="noopener">LinkedIn</a>
+    <a class="topbar-btn topbar-btn--resume" href="assets/Shaik_Idris_Resume.pdf" download="Shaik_Idris_Resume.pdf"><span class="topbar-ico" aria-hidden="true">↓</span>Resume</a>
+  </header>
+
   <main>
     <!-- Tall intro, pinned while the snow globe shakes and the brain comes out. -->
     <section id="hero" class="panel panel--hero">
@@ -49,7 +54,8 @@
       </div>
     </section>
 
-    <section id="what" class="panel panel--left">
+    <section id="what" class="panel panel--left panel--pinned">
+      <div class="pin">
       <div class="card reveal">
         <p class="eyebrow">01 · What I do</p>
         <h2>The busywork in your customers' journey, handed to agents.</h2>
@@ -59,6 +65,7 @@
           <li><strong>Build the agents</strong><span>Agents that read, decide and act across the tools already in place.</span></li>
           <li><strong>Ship where the team works</strong><span>Inside the CRM, inbox and dashboards: measured, not demoed.</span></li>
         </ol>
+      </div>
       </div>
     </section>
 
@@ -71,23 +78,29 @@
           <li class="role" tabindex="0" role="button" aria-label="Show Senior Customer Success Solutions Consultant">
             <span class="when">2025 – 2026</span>
             <strong>Senior Customer Success Solutions Consultant</strong>
-            <span><b>15+ enterprise accounts ($3.5M)</b> incl. <b>Mastercard, CrowdStrike and FactSet</b>, at <b>95% gross revenue retention</b>.</span>
+            <span class="role-more"><span><b>15+ enterprise accounts ($3.5M)</b> incl. <b>Mastercard, CrowdStrike and FactSet</b>, at <b>95% gross revenue retention</b>.</span></span>
           </li>
           <li class="role" tabindex="0" role="button" aria-label="Show Customer Success Solutions Consultant">
             <span class="when">2024 – 2025</span>
             <strong>Customer Success Solutions Consultant</strong>
-            <span>Named a <em><b>CSSC Star</b></em> for mastery of the platform and resolving customer use cases.</span>
+            <span class="role-more"><span>Named a <em><b>CSSC Star</b></em> for mastery of the platform and resolving customer use cases.</span></span>
           </li>
           <li class="role" tabindex="0" role="button" aria-label="Show Associate Customer Success Solutions Consultant">
             <span class="when">2022 – 2024</span>
             <strong>Associate Customer Success Solutions Consultant</strong>
-            <span>Joined as an intern in <b>Aug 2022</b>, full-time from Sep 2022.</span>
+            <span class="role-more"><span>Joined as an intern in <b>Aug 2022</b>, full-time from Sep 2022.</span></span>
           </li>
         </ul>
+        <div class="role-nav" aria-hidden="true">
+          <span class="role-count"><b>1</b> / 3</span>
+          <span class="role-rail"><i></i></span>
+          <span class="role-next">Scroll for the next role</span>
+        </div>
       </div>
     </section>
 
-    <section id="results" class="panel panel--left">
+    <section id="results" class="panel panel--left panel--pinned">
+      <div class="pin">
       <div class="card card--wide reveal">
         <p class="eyebrow">03 · At Gainsight</p>
         <h2>What I delivered at Gainsight.</h2>
@@ -106,9 +119,11 @@
         <p class="edu">MBA Finance, Osmania University (2026) · B.Tech Computer Science, MGIT (2022) · Gainsight Admin Level 3</p>
         <a class="btn" href="assets/Shaik_Idris_Resume.pdf" download="Shaik_Idris_Resume.pdf">Download resume (PDF)</a>
       </div>
+      </div>
     </section>
 
-    <section id="how" class="panel panel--left">
+    <section id="how" class="panel panel--left panel--pinned">
+      <div class="pin">
       <div class="card reveal">
         <p class="eyebrow">04 · How I work</p>
         <h2>Start with people. Then the agents.</h2>
@@ -118,6 +133,7 @@
           <li>Agentify, measure, iterate</li>
         </ol>
         <p class="quote">“Treat people with kindness. Always.”</p>
+      </div>
       </div>
     </section>
 
@@ -137,6 +153,23 @@
           <a href="https://github.com/Shaikidris7786" target="_blank" rel="noopener">GitHub</a>
           <a href="assets/Shaik_Idris_Resume.pdf" download="Shaik_Idris_Resume.pdf">Resume</a>
         </p>
+        <p class="contact-cta"><button class="contact-open" type="button" aria-haspopup="dialog" aria-controls="contact-dialog">Send me a message</button></p>
+        <dialog id="contact-dialog" class="contact-dialog" aria-labelledby="contact-title">
+          <form class="contact-form" name="contact" method="POST" action="/" data-netlify="true" netlify-honeypot="bot-field">
+            <input type="hidden" name="form-name" value="contact">
+            <p class="contact-hp" hidden><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
+            <h3 id="contact-title" class="contact-title">Send me a message</h3>
+            <p class="contact-sub">It lands straight in my inbox. I usually reply within a day or two.</p>
+            <label class="contact-field"><span>Name</span><input name="name" type="text" autocomplete="name" required maxlength="120"></label>
+            <label class="contact-field"><span>Email</span><input name="email" type="email" autocomplete="email" required maxlength="200"></label>
+            <label class="contact-field"><span>Message</span><textarea name="message" rows="5" required maxlength="5000"></textarea></label>
+            <p class="contact-status" role="status" aria-live="polite"></p>
+            <div class="contact-actions">
+              <button class="contact-cancel" type="button">Cancel</button>
+              <button class="contact-send" type="submit">Send</button>
+            </div>
+          </form>
+        </dialog>
         <p class="addr">skidris7786@gmail.com · Hyderabad, India</p>
         <p class="fine">© <span id="year">2026</span> Shaik Idris</p>
       </div>
@@ -144,5 +177,6 @@
   </main>
 
   <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/contact.js"></script>
 </body>
 </html>
