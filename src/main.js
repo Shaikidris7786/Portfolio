@@ -168,6 +168,7 @@ async function start3D() {
   // how the career figures are framed above their card.
   const PHONE_FIT = 0.78;
   // (back 0.1: the desktop work view moved in from 9.5 to 8.6; phones keep the old framing.)
+  const PHONE_WHAT = { back: 0.45, down: -1.2 };
   const PHONE_POSE = { lower: 0, back: 0.1 };
   // Portrait phones stack the cards at the bottom, so render the scene
   // shifted up into the free space above them. The intro has no card (just
@@ -217,10 +218,17 @@ async function start3D() {
     wantTarget.fromArray(f.target);
     if (isPortraitPhone()) {
       // Career poses: raise the figure above the pinned card and frame it large.
-      const p = cameraWeightsAt(progress() * LAST)[KEYFRAMES.findIndex((k) => k.id === 'work')];
+      const w = cameraWeightsAt(progress() * LAST);
+      const p = w[KEYFRAMES.findIndex((k) => k.id === 'work')];
       wantCam.y -= PHONE_POSE.lower * p;
       wantTarget.y -= PHONE_POSE.lower * p;
       wantCam.sub(wantTarget).multiplyScalar(1 + PHONE_POSE.back * p).add(wantTarget);
+      // Top view: pull back and move the network down so every cluster sits
+      // between the top edge and the card. (Overhead, screen-up is world -z.)
+      const wv = w[KEYFRAMES.findIndex((k) => k.id === 'what')];
+      wantCam.sub(wantTarget).multiplyScalar(1 + PHONE_WHAT.back * wv).add(wantTarget);
+      wantCam.z -= PHONE_WHAT.down * wv;
+      wantTarget.z -= PHONE_WHAT.down * wv;
     }
     // Narrow screens: back the camera off so the core still fits.
     // Short landscape phones: shrink the scene so text below it stays clear.

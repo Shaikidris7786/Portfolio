@@ -401,6 +401,7 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   #work .card { top: auto; bottom: 5svh; }
   /* Keep the pinned card short: only the role for the figure on screen. */
   #work .lead { display: none; }
+  #what .steps span { display: none; } /* step titles only: room for the network above */
   .js .roles li:not(.is-active) { display: none; }
   .js .roles:not(:has(.is-active)) li:first-child { display: grid; }
   #work h2 { margin-bottom: 0.4rem; }

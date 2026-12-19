@@ -20,7 +20,7 @@ export const KEYFRAMES = [
   // Seen from outside the network, so the rest of it trails off behind.
   { id: 'how',     cam: [6.6, 1.3, -0.8],  target: [3.5, 0, 0],   spread: 1, focus: 0,  glow: 1 },
   // Contact: the brain back in its globe, big.
-  { id: 'contact', cam: [0, 0.6, 10],      target: [0, 0.2, 0],   spread: 0, focus: -1, glow: 0 },
+  { id: 'contact', cam: [0, 0.6, 13.5],      target: [0, 0.1, 0],   spread: 0, focus: -1, glow: 0 },
 ];
 
 const LAST = KEYFRAMES.length - 1;
