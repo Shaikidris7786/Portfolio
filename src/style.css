@@ -408,6 +408,8 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
 }
 .cred-list--awards li::before { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
 .cred-list b { font-size: 0.92rem; }
+.cred-more { display: inline-block; margin-top: 0.7rem; font-size: 0.8rem; color: var(--cyan); text-decoration: none; }
+.cred-more:hover, .cred-more:focus-visible { text-decoration: underline; }
 .cred-list span { font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
 
 /* ---------- Section dots ---------- */
@@ -523,7 +525,10 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   .cred-list { gap: 0.4rem; }
   .cred-list b { font-size: 0.8rem; }
   .cred-list span { font-size: 0.7rem; }
-  .cred-list--awards span { display: none; }
+  .cred-list span { display: none; } /* names only on phones: room for the scene above */
+  .chips .chip--more { display: none; }
+  #toolkit h2 { margin-bottom: 0.5rem; }
+  .creds { grid-template-columns: 1.3fr 1fr; }
 
   .backdrop-name > span { font-size: 17vw; padding-top: 7svh; }
   .tagline { font-size: 1.35rem; }
