@@ -283,7 +283,7 @@ await check('uses the Blender brain; falls back to the generated one if it canno
 
 await check('work section: brain morphs into one career pose per role', async () => {
   const { ctx, page, errors } = await open();
-  assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 5, 'brain + 3 poses + globe');
+  assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 6, 'brain + 3 poses + globe + agent');
   const goto = (pos) => page.evaluate(async (pos) => {
     const tops = ['hero', 'what', 'work', 'results', 'how', 'toolkit', 'contact'].map((id) => document.getElementById(id).offsetTop);
     const i = Math.floor(pos), f = pos - i;
@@ -305,6 +305,13 @@ await check('work section: brain morphs into one career pose per role', async ()
   await goto(0);
   await page.waitForTimeout(900);
   assert.ok((await page.evaluate(() => window.__portfolio.core.morphWeights()))[4] > 0.99, 'snow globe again at the top');
+  // How I work: the points become the agent at its laptop, whole.
+  await page.evaluate(() => scrollTo({ top: window.__portfolio.scrollYForPos(4), behavior: 'instant' }));
+  await page.waitForTimeout(900);
+  const how = await page.evaluate(() => window.__portfolio.core.morphWeights());
+  assert.ok(how[5] > 0.99, `how: weights ${how}`);
+  assert.equal(await page.evaluate(() => window.__portfolio.frame().spread), 0, 'how: the agent is whole');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/how-agent.png` });
   assert.deepEqual(errors, []);
   await ctx.close();
 });
