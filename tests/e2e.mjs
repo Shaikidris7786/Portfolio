@@ -507,6 +507,112 @@ await check('contact form: opens a Netlify form in a dialog and sends it', async
   await ctx.close();
 });
 
+await check('head: link preview card, favicons and manifest', async () => {
+  const { ctx, page, errors } = await open();
+  const { existsSync } = await import('node:fs');
+  const local = (u) => join(ROOT, decodeURIComponent(new URL(u, 'https://shaikidris7786.github.io/Portfolio/').pathname.replace(/^\/Portfolio\//, '')));
+  const head = await page.evaluate(() => {
+    const m = (sel) => document.head.querySelector(sel)?.getAttribute('content') ?? null;
+    return {
+      ogImage: m('meta[property="og:image"]'),
+      ogUrl: m('meta[property="og:url"]'),
+      ogTitle: m('meta[property="og:title"]'),
+      twCard: m('meta[name="twitter:card"]'),
+      twImage: m('meta[name="twitter:image"]'),
+      canonical: document.head.querySelector('link[rel="canonical"]')?.href,
+      icons: [...document.head.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => l.getAttribute('href')),
+      manifest: document.head.querySelector('link[rel="manifest"]')?.getAttribute('href'),
+      ld: JSON.parse(document.head.querySelector('script[type="application/ld+json"]').textContent),
+    };
+  });
+  assert.match(head.ogImage, /^https:\/\/shaikidris7786\.github\.io\/Portfolio\/assets\//, `og:image ${head.ogImage}`);
+  assert.ok(existsSync(local(head.ogImage)), `og:image file missing: ${head.ogImage}`);
+  assert.equal(head.twImage, head.ogImage);
+  assert.equal(head.twCard, 'summary_large_image');
+  assert.equal(head.ogUrl, 'https://shaikidris7786.github.io/Portfolio/');
+  assert.equal(head.canonical, 'https://shaikidris7786.github.io/Portfolio/');
+  assert.match(head.ogTitle, /Shaik Idris/);
+  assert.ok(head.icons.length >= 3, `icons ${head.icons}`);
+  for (const href of [...head.icons, head.manifest]) {
+    assert.ok(!href.startsWith('/') && !/^[a-z]+:/i.test(href), `icon/manifest path must be relative: ${href}`);
+    assert.ok(existsSync(join(ROOT, href)), `missing ${href}`);
+  }
+  const manifest = JSON.parse(await readFile(join(ROOT, head.manifest), 'utf8'));
+  assert.equal(manifest.short_name, 'Shaik Idris');
+  assert.equal(manifest.theme_color, '#05060a');
+  for (const icon of manifest.icons) assert.ok(existsSync(join(ROOT, icon.src)), `manifest icon missing: ${icon.src}`);
+  assert.equal(head.ld['@type'], 'Person');
+  assert.ok(!/"(email|telephone)"|gmail|mailto|\+91/i.test(JSON.stringify(head.ld)), 'no email or phone in structured data');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('analytics: off by default, no requests to GoatCounter', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  const hits = [];
+  await page.route(/gc\.zgo\.at|goatcounter\.com/, (r) => { hits.push(r.request().url()); return r.abort(); });
+  // Even with the test override on, an empty meta must do nothing.
+  await page.goto(URL_ + '?analytics-test');
+  await page.waitForFunction(() => window.__portfolio, null, { timeout: 20000 }).catch(() => {});
+  assert.equal(await page.locator('meta[name="goatcounter"]').getAttribute('content'), '');
+  await page.locator('.topbar a[href*="linkedin"]').evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()));
+  await page.locator('.topbar a[href*="linkedin"]').click();
+  await scrollTo(page, 'work');
+  assert.deepEqual(hits, []);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('script[src*="goatcounter"], script[src*="zgo.at"]').length), 0);
+  await ctx.close();
+});
+
+await check('analytics: on with a site code, counts downloads, clicks, sections and the contact form', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await page.route(/shaik-idris\.netlify\.app/, (r) => r.fulfill({ status: 200, body: 'ok' }));
+  let countJs = null;
+  await page.route('https://gc.zgo.at/count.js', (r) => {
+    countJs = r.request();
+    return r.fulfill({ contentType: 'text/javascript', body: 'window.goatcounter = { count: (o) => (window.__gc = window.__gc || []).push(o) };' });
+  });
+  await page.route(/\/$|\/\?/, async (r) => {
+    if (r.request().resourceType() !== 'document') return r.fallback();
+    const html = (await readFile(join(ROOT, 'index.html'), 'utf8')).replace('<meta name="goatcounter" content="">', '<meta name="goatcounter" content="test">');
+    return r.fulfill({ contentType: 'text/html', body: html });
+  });
+  await page.addInitScript(() => { window.__analyticsTest = true; });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(URL_);
+  await page.waitForFunction(() => window.__portfolio, null, { timeout: 20000 }).catch(() => {});
+  await page.waitForFunction(() => window.goatcounter, null, { timeout: 5000 });
+  assert.ok(countJs, 'count.js requested');
+  assert.equal(await page.locator('script[src="https://gc.zgo.at/count.js"]').getAttribute('data-goatcounter'), 'https://test.goatcounter.com/count');
+  // Click the top-bar Resume without actually downloading.
+  await page.evaluate(() => document.addEventListener('click', (e) => { if (e.target.closest('a')) e.preventDefault(); }));
+  await page.locator('.topbar a[download]').click();
+  await page.locator('.topbar a[href*="linkedin"]').click();
+  await scrollTo(page, 'work');
+  await scrollTo(page, 'contact');
+  await page.locator('#contact .links a[href^="mailto:"]').click();
+  await page.locator('#contact button', { hasText: 'Send me a message' }).click();
+  const form = page.locator('#contact-dialog form');
+  await form.locator('[name="name"]').fill('Test Person');
+  await form.locator('[name="email"]').fill('test@example.com');
+  await form.locator('[name="message"]').fill('Counting this one.');
+  await form.locator('button[type="submit"]').click();
+  await page.waitForFunction(() => (window.__gc || []).some((e) => e.path === 'contact-form/sent'), null, { timeout: 3000 });
+  const events = await page.evaluate(() => window.__gc);
+  const paths = events.map((e) => e.path);
+  assert.ok(events.every((e) => e.event === true && e.title), 'every count is an event with a title');
+  for (const p of ['resume-download/top-bar', 'linkedin/top-bar', 'email/contact', 'section/hero', 'section/work', 'section/contact', 'contact-form/open', 'contact-form/sent']) {
+    assert.ok(paths.includes(p), `missing ${p} in ${paths.join(', ')}`);
+  }
+  assert.equal(paths.filter((p) => p === 'section/work').length, 1, 'each section counted once');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');
