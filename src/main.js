@@ -1,5 +1,5 @@
 // Wires scroll position to the 3D agent core and reveals the page's content.
-import { KEYFRAMES, scrollProgress, frameAt, snapFrame, GLOBE, crossedStop } from './choreography.js';
+import { KEYFRAMES, scrollProgress, frameAt, snapFrame, GLOBE, cameraWeightsAt, rolePos } from './choreography.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sections = KEYFRAMES.map((k) => document.getElementById(k.id));
@@ -22,10 +22,12 @@ function progress() {
 }
 
 // Scroll position (px) for a section position: the inverse of progress().
-function scrollYFor(pos) {
+function scrollYForPos(pos) {
   const tops = sections.map((s) => s.offsetTop);
   tops[LAST] = Math.min(tops[LAST], document.documentElement.scrollHeight - innerHeight);
-  const i = Math.min(LAST - 1, Math.max(0, Math.floor(pos)));
+  if (!(pos > 0)) return 0;
+  if (pos >= LAST) return tops[LAST];
+  const i = Math.floor(pos);
   return tops[i] + (tops[i + 1] - tops[i]) * (pos - i);
 }
 
@@ -51,6 +53,29 @@ function syncPage(f) {
     dots.forEach((d) => d.classList.toggle('is-active', d.dataset.for === id));
   }
   roles.forEach((r, i) => r.classList.toggle('is-active', f.role === i));
+  fadeSections();
+}
+
+// Each section fades out as its content leaves the top of the screen and in
+// as it arrives from the bottom, so two sections never sit stacked together.
+const fadeTargets = sections.map((sec) => {
+  // The intro's text sits at the bottom of its pinned screen: fade it as soon
+  // as the pin lets go.
+  if (sec.id === 'hero') return { el: sec.querySelector('.hero-pin'), outAt: [0.95, 0.35], apply: [sec.querySelector('.hero-pin'), document.querySelector('.backdrop-name')] };
+  return { el: sec.querySelector('.card, .reveal'), outAt: [0.62, 0.25], apply: [sec] };
+});
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+function fadeSections() {
+  const vh = innerHeight;
+  for (const { el, outAt, apply } of fadeTargets) {
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    // Fully shown while its bottom is below outAt[0] of the screen, gone by outAt[1].
+    const out = clamp01((r.bottom - vh * outAt[1]) / (vh * (outAt[0] - outAt[1])));
+    const inn = clamp01((vh * 0.95 - r.top) / (vh * 0.25));
+    const o = Math.min(out, inn).toFixed(3);
+    for (const a of apply) if (a && a.style.opacity !== o) a.style.opacity = o;
+  }
 }
 
 const io = new IntersectionObserver((entries) => {
@@ -60,55 +85,39 @@ document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
 
 document.getElementById('year').textContent = new Date().getFullYear();
 
-// ---------- Scroll stops ----------
-// When your own scrolling (wheel, touch, keys) passes a key moment, the page
-// settles on it and holds briefly, with a thin bar filling across the top,
-// then lets you carry on. Jumps from the dots or the scrollbar are not held.
-const HOLD_MS = 1600;
-const holdBar = document.createElement('div');
-holdBar.className = 'hold-bar';
-holdBar.setAttribute('aria-hidden', 'true');
-document.body.append(holdBar);
-const stops = { enabled: true, holdingAt: null, holds: 0 };
-let lastInput = -1e9, lastPos = progress() * LAST, holdY = 0, holdUntil = 0;
-const SCROLL_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Spacebar', 'Home', 'End']);
-const userInput = (e) => {
-  if (e.type === 'keydown' && (!SCROLL_KEYS.has(e.key) || e.target.closest?.('input, textarea, [contenteditable]'))) return;
-  if (stops.holdingAt !== null && e.cancelable) { e.preventDefault(); return; } // swallow input while holding
-  lastInput = performance.now();
-};
-addEventListener('wheel', userInput, { passive: false });
-addEventListener('touchmove', userInput, { passive: false });
-addEventListener('keydown', userInput);
-function release() {
-  stops.holdingAt = null;
-  document.body.classList.remove('is-holding');
-  lastPos = progress() * LAST;
-}
+// ---------- Roles: click (or Enter / Space) to jump to that role's pose ----------
+roles.forEach((r, i) => {
+  if (!r.hasAttribute('tabindex')) r.tabIndex = 0;
+  if (!r.hasAttribute('role')) r.setAttribute('role', 'button');
+  const go = () => scrollTo({ top: Math.round(scrollYForPos(rolePos(i))), behavior: reducedMotion ? 'instant' : 'smooth' });
+  r.addEventListener('click', (e) => { if (!e.target.closest('a')) go(); });
+  r.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    e.preventDefault();
+    go();
+  });
+});
+
+// ---------- Scroll direction ----------
+// The globe only shakes and bursts on the way down; scrolling back up, the
+// brain simply settles back into the globe.
+let lastY = scrollY, downTarget = 1, down = 1;
 addEventListener('scroll', () => {
-  const now = performance.now();
-  if (stops.holdingAt !== null) {
-    if (now >= holdUntil) release();
-    else if (Math.abs(scrollY - holdY) > 1) scrollTo({ top: holdY, behavior: 'instant' });
-    return;
-  }
-  const pos = progress() * LAST;
-  const byUser = now - lastInput < 400;
-  const stop = stops.enabled && byUser ? crossedStop(lastPos, pos) : null;
-  lastPos = pos;
-  if (stop === null) return;
-  stops.holdingAt = stop;
-  stops.holds++;
-  holdY = Math.round(scrollYFor(stop));
-  holdUntil = now + HOLD_MS;
-  lastPos = stop;
-  scrollTo({ top: holdY, behavior: 'instant' });
-  document.body.classList.remove('is-holding');
-  void holdBar.offsetWidth; // restart the bar's fill
-  document.body.classList.add('is-holding');
-  setTimeout(() => { if (stops.holdingAt === stop) release(); }, HOLD_MS);
+  const d = scrollY - lastY;
+  if (Math.abs(d) > 0.5) downTarget = d > 0 ? 1 : 0;
+  lastY = scrollY;
 }, { passive: true });
-window.__stops = stops;
+
+// ---------- Say "Shaik" ----------
+const sayBtn = document.querySelector('.say-btn');
+if (sayBtn && 'speechSynthesis' in window) {
+  sayBtn.addEventListener('click', () => {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance('Shake'); // Shaik is said like "shake"
+    u.lang = 'en-US'; u.rate = 0.85;
+    speechSynthesis.speak(u);
+  });
+} else if (sayBtn) sayBtn.hidden = true;
 
 // ---------- 3D ----------
 async function start3D() {
@@ -139,7 +148,12 @@ async function start3D() {
     load('shapes.bin', (b) => decodeShapes(b, nodeCount)), // career poses, see tools/shapes.py
   ]);
   const brainSource = nodes ? 'blender' : 'generated';
-  const core = createAgentCore(THREE, { nodeCount, maxEdges: small ? 2000 : 5000, reducedMotion, pixelRatio: pixelRatio(), nodes, mesh, shapes: nodes ? shapes : null });
+  // Desktop figures have over twice the points of a phone's, packed into the
+  // same outline: keep them soft so they glow beside the text, not glare.
+  const core = createAgentCore(THREE, {
+    nodeCount, maxEdges: small ? 2000 : 5000, reducedMotion, pixelRatio: pixelRatio(), nodes, mesh, shapes: nodes ? shapes : null,
+    poseGlow: small ? 1.4 : 0.8, focusGlow: small ? 0.6 : 0.4,
+  });
   scene.add(core.group);
 
   const mouse = { x: 0, y: 0 };
@@ -150,26 +164,38 @@ async function start3D() {
     }, { passive: true });
   }
 
+  // Portrait phones: how close the camera comes (smaller = bigger scene), and
+  // how the career figures are framed above their card.
+  const PHONE_FIT = 0.78;
+  // (back 0.1: the desktop work view moved in from 9.5 to 8.6; phones keep the old framing.)
+  const PHONE_WHAT = { back: 0.45, down: -1.2 };
+  const PHONE_POSE = { lower: 0, back: 0.1 };
   // Portrait phones stack the cards at the bottom, so render the scene
   // shifted up into the free space above them. The intro has no card (just
   // the name on top and a line at the bottom), so the lift eases in only
   // once the brain is out.
+  // Everywhere else the text sits in a left column, so the whole image is
+  // shifted right: the scene's centre lands at (0.5 + SCENE_SHIFT) of the
+  // width in every section. Keyframes stay centred on what they show.
+  const SCENE_SHIFT = 0.22;
   const isPortraitPhone = () => innerWidth < 768 && innerHeight > innerWidth;
-  let lift = -1;
+  let lift = -1, shift = -1;
   function layoutView() {
-    if (!isPortraitPhone()) { lift = -1; camera.clearViewOffset(); return; }
-    const t = Math.min(1, Math.max(0, (progress() * LAST - 0.5) / 0.4));
-    const want = 0.04 + 0.16 * t * t * (3 - 2 * t);
-    if (Math.abs(want - lift) < 1e-4) return;
-    lift = want;
-    camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * lift, innerWidth, innerHeight);
+    let wantLift = 0, wantShift = 0;
+    if (isPortraitPhone()) {
+      const t = Math.min(1, Math.max(0, (progress() * LAST - 0.5) / 0.4));
+      wantLift = 0.04 + 0.16 * t * t * (3 - 2 * t);
+    } else wantShift = SCENE_SHIFT;
+    if (Math.abs(wantLift - lift) < 1e-4 && wantShift === shift) return;
+    lift = wantLift; shift = wantShift;
+    camera.setViewOffset(innerWidth, innerHeight, -innerWidth * shift, innerHeight * lift, innerWidth, innerHeight);
     camera.updateProjectionMatrix();
   }
   layoutView();
 
   function onResize() {
     camera.aspect = innerWidth / innerHeight;
-    lift = -1; // the screen size changed: recompute the offset
+    lift = shift = -1; // the screen size changed: recompute the offset
     layoutView();
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(pixelRatio());
@@ -178,6 +204,11 @@ async function start3D() {
   }
   addEventListener('resize', onResize);
 
+  // The contact globe's size (world units): glass top to base bottom, and width.
+  const GLOBE_H = 4.65, GLOBE_MID = 0.175, GLOBE_W = 4.3;
+  const sayLine = document.querySelector('#contact .say');
+  const phoneCam = new THREE.Vector3(), phoneTarget = new THREE.Vector3();
+  const { MathUtils } = THREE;
   // Where the camera wants to be for frame f.
   const wantCam = new THREE.Vector3();
   const wantTarget = new THREE.Vector3();
@@ -185,35 +216,45 @@ async function start3D() {
   function desired(f) {
     wantCam.fromArray(f.cam);
     wantTarget.fromArray(f.target);
-    // The "what" stop is framed off-centre to clear a side card on wide
-    // screens; on portrait phones the card is below, so re-centre it.
     if (isPortraitPhone()) {
-      const pos = progress() * LAST;
-      const w = Math.max(0, 1 - Math.abs(pos - 1));
-      wantCam.x += 2.4 * w;
-      wantTarget.x += 2.4 * w;
-      // Same for the proof stop: the brain sits above the card, centred.
-      const wp = Math.max(0, 1 - Math.abs(pos - 4));
-      wantCam.x += 5.3 * wp;
-      wantTarget.x += 4.9 * wp;
-      // Career poses: centre the figure, raise it above the pinned card, pull back.
-      const p = Math.min(1, Math.max(0, Math.min((pos - 1.5) / 0.4, (3 - pos) / 0.28)));
-      wantCam.x -= 2.6 * p;
-      wantTarget.x -= 2.6 * p;
-      wantCam.y -= 2.4 * p;
-      wantTarget.y -= 2.4 * p;
-      wantCam.sub(wantTarget).multiplyScalar(1 + 0.55 * p).add(wantTarget);
+      // Career poses: raise the figure above the pinned card and frame it large.
+      const w = cameraWeightsAt(progress() * LAST);
+      const p = w[KEYFRAMES.findIndex((k) => k.id === 'work')];
+      wantCam.y -= PHONE_POSE.lower * p;
+      wantTarget.y -= PHONE_POSE.lower * p;
+      wantCam.sub(wantTarget).multiplyScalar(1 + PHONE_POSE.back * p).add(wantTarget);
+      // Top view: pull back and move the network down so every cluster sits
+      // between the top edge and the card. (Overhead, screen-up is world -z.)
+      const wv = w[KEYFRAMES.findIndex((k) => k.id === 'what')];
+      wantCam.sub(wantTarget).multiplyScalar(1 + PHONE_WHAT.back * wv).add(wantTarget);
+      wantCam.z -= PHONE_WHAT.down * wv;
+      wantTarget.z -= PHONE_WHAT.down * wv;
     }
     // Narrow screens: back the camera off so the core still fits.
     // Short landscape phones: shrink the scene so text below it stays clear.
-    const fit = Math.max(1, 0.95 / camera.aspect, innerHeight < 500 ? 1.45 : 1);
+    const fit = Math.max(1, (isPortraitPhone() ? PHONE_FIT : 0.95) / camera.aspect, innerHeight < 500 ? 1.45 : 1);
     if (fit > 1) wantCam.sub(wantTarget).multiplyScalar(fit).add(wantTarget);
+    // Contact on a phone: fill the space above the text with the globe, as
+    // big as fits, whatever the screen's shape.
+    const c = isPortraitPhone() ? cameraWeightsAt(progress() * LAST)[LAST] : 0;
+    if (c > 0 && sayLine) {
+      const band = Math.min(0.62, Math.max(0.3, sayLine.getBoundingClientRect().top / innerHeight));
+      const margin = 0.03, L = Math.max(0, lift);
+      const tan = Math.tan(MathUtils.degToRad(camera.fov / 2));
+      const H = Math.max(GLOBE_H / (band - 2 * margin), (GLOBE_W * 1.08) / camera.aspect); // visible height, world units
+      const ty = GLOBE_MID - (0.5 - L - band / 2) * H;
+      wantTarget.lerp(phoneTarget.set(0, ty, 0), c);
+      wantCam.lerp(phoneCam.set(0, ty, H / (2 * tan)), c);
+    }
   }
 
   let first = true;
   const clock = { start: performance.now() };
   function tick(now) {
     const f = currentFrame();
+    down += (downTarget - down) * 0.12;
+    f.shake *= down;
+    f.dir = down;
     syncPage(f);
     layoutView();
     desired(f);
@@ -241,7 +282,7 @@ async function start3D() {
   });
   addEventListener('keydown', (e) => { if (e.key === 's' && !e.metaKey && !e.ctrlKey) core.shake(); });
 
-  window.__portfolio = { camera, renderer, core, nodeCount, brainSource, shapeCount: core.shapeCount, progress, frame: currentFrame };
+  window.__portfolio = { camera, renderer, core, nodeCount, brainSource, shapeCount: core.shapeCount, progress, frame: currentFrame, scrollYForPos, sceneShift: () => shift };
 }
 
 function fallback(err) {
@@ -250,7 +291,7 @@ function fallback(err) {
   const onScroll = () => syncPage(currentFrame());
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();
-  window.__portfolio = { progress, frame: currentFrame };
+  window.__portfolio = { progress, frame: currentFrame, scrollYForPos };
 }
 
 function webglAvailable() {
