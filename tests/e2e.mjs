@@ -633,6 +633,25 @@ await check('contact: "shake" keeps its own fill, so it stays visible while it w
   await ctx.close();
 });
 
+await check('How I work: steps light up one by one while the card holds', async () => {
+  const { ctx, page, errors } = await open();
+  const lit = async (f) => {
+    await page.evaluate((f) => {
+      const s = document.getElementById('how'), pin = s.querySelector('.pin');
+      const top = s.offsetTop + Math.max(0, pin.offsetHeight - innerHeight);
+      const hold = s.offsetHeight - pin.offsetHeight;
+      scrollTo({ top: top + hold * f, behavior: 'instant' });
+    }, f);
+    await page.waitForTimeout(200);
+    return page.evaluate(() => [...document.querySelectorAll('#how .flow > li')].map((li) => li.classList.contains('is-on')));
+  };
+  assert.deepEqual(await lit(0.05), [true, false, false]);
+  assert.deepEqual(await lit(0.5), [true, true, false]);
+  assert.deepEqual(await lit(0.98), [true, true, true]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');

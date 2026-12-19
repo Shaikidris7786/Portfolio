@@ -115,6 +115,15 @@ function syncReading() {
     const card = pins[i].querySelector('.card');
     const h = holdProgress(i, g);
     if (card) card.style.setProperty('--read', (h < 0 ? 0 : h).toFixed(3));
+    // A step-by-step card (How I work) lights one step per third of the hold.
+    const steps = card?.querySelectorAll('.flow > li');
+    if (steps?.length) {
+      const u = Math.max(0, h) * steps.length; // 0..n
+      steps.forEach((li, k) => {
+        li.classList.toggle('is-on', k === 0 || u >= k);
+        li.style.setProperty('--fill', `${(Math.min(1, Math.max(0, u - k)) * 100).toFixed(1)}%`);
+      });
+    }
   });
 }
 
