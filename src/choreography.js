@@ -3,19 +3,24 @@
 // Each keyframe is a camera "stop" for one page section. Scroll progress t
 // (0..1) places the camera between adjacent stops with smoothstep easing.
 
+// Keyframes are object-centred: the target is the thing on show. Where it
+// lands on screen is the renderer's job (main.js shifts the whole image to
+// the right of the text column on wide screens, and up above the cards on
+// portrait phones), so a stop never has to aim beside its card.
 export const KEYFRAMES = [
-  // Front view: the whole core, name behind it.
-  { id: 'hero',    cam: [0, 0.3, 11],    target: [0, -0.05, 0],   spread: 0,   focus: -1, glow: 0 },
-  // Top view: the core opens into a network.
-  { id: 'what',    cam: [-2.4, 12, 0.01], target: [-2.4, 0, 0],   spread: 1,   focus: -1, glow: 0 },
+  // Front view: the snow globe, then the whole core.
+  { id: 'hero',    cam: [0, 0.3, 11],      target: [0, -0.05, 0], spread: 0, focus: -1, glow: 0 },
+  // Top view: the core opens into a network (aimed at the middle of the clusters).
+  { id: 'what',    cam: [0.25, 16, 1.01],  target: [0.25, 0, 1],  spread: 1, focus: -1, glow: 0 },
   // Career: the points morph into a figure, one pose per role.
-  { id: 'work',    cam: [2.6, 0.5, 9.5], target: [2.6, -0.1, 0], spread: 0, focus: -1, glow: 0 },
-  // Results at Gainsight: the brain whole again, beside the results card.
-  { id: 'results', cam: [-5.3, 1.2, 13], target: [-4.9, 0.1, 0], spread: 0, focus: -1, glow: 0 },
-  // Close-up on a single node.
-  { id: 'how',     cam: [3.6, 0.4, 1.4], target: [3.5, 0, 0], spread: 1,   focus: 0,  glow: 1 },
-  // Pull far back: small and calm.
-  { id: 'contact', cam: [0, 1.6, 17],    target: [0, -4.4, 0], spread: 0,   focus: -1, glow: 0 },
+  { id: 'work',    cam: [0, 0.5, 8.6],     target: [0, -0.1, 0],  spread: 0, focus: -1, glow: 0 },
+  // Results at Gainsight: the brain whole again.
+  { id: 'results', cam: [-0.4, 1.2, 12],   target: [0, 0.1, 0],   spread: 0, focus: -1, glow: 0 },
+  // Close-up on a single node: the glowing heart of cluster 0 (see clusterCenters in agentCore).
+  // Seen from outside the network, so the rest of it trails off behind.
+  { id: 'how',     cam: [6.6, 1.3, -0.8],  target: [3.5, 0, 0],   spread: 1, focus: 0,  glow: 1 },
+  // Contact: the brain back in its globe, big.
+  { id: 'contact', cam: [0, 0.6, 10],      target: [0, 0.2, 0],   spread: 0, focus: -1, glow: 0 },
 ];
 
 const LAST = KEYFRAMES.length - 1;
@@ -23,7 +28,7 @@ const LAST = KEYFRAMES.length - 1;
 // Spread (how far the brain is split into clusters), by section position:
 // open for the top view, closed while the career poses and the results show,
 // open again for the close-up, closed for contact.
-const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [3.1, 0], [4, 1], [4.85, 0], [5, 0]];
+const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [3.1, 0], [3.75, 1], [4.25, 1], [4.85, 0], [5, 0]];
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : v === Infinity ? 1 : 0);
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -88,9 +93,20 @@ function morphAt(pos) {
   return { a: i + 1, b: i + 1, k: 0 };
 }
 
-// Camera timeline: [section position, keyframe index]. The camera reaches the
-// work view before the first pose shows and holds it through all three.
-const CAMERA = [[0, 0], [0.6, 0], [1, 1], [1.9, 2], [2.72, 2], [3, 3], [4, 4], [5, 5]];
+// A waypoint between the results and the close-up: far back, looking along
+// the close-up's line of sight, so the network lines up behind the node
+// before the camera moves in (and on the way back out). `like` is the
+// keyframe it counts as in cameraWeightsAt.
+const SIDE = { like: 4, cam: [13.6, 4.6, -2.6], target: [0.5, 0, 0] };
+
+// Camera timeline: [section position, keyframe index or waypoint, pull-back].
+// The camera reaches the work view before the first pose shows and holds it
+// through all three. Rising from the front view to the top view, it also
+// backs off in the middle of the move so the opening network never fills
+// the screen.
+const CAMERA = [[0, 0], [0.55, 0], [1, 1, 0.2], [1.9, 2, 0.1], [2.72, 2], [3, 3], [3.5, SIDE], [4, 4], [4.5, SIDE], [5, 5]];
+const stopOf = (s) => (typeof s === 'number' ? KEYFRAMES[s] : s);
+const indexOf = (s) => (typeof s === 'number' ? s : s.like);
 // How much each keyframe's camera counts at section position pos.
 export function cameraWeightsAt(pos) {
   const w = new Array(KEYFRAMES.length).fill(0);
@@ -99,7 +115,7 @@ export function cameraWeightsAt(pos) {
     const [p0, k0] = CAMERA[i - 1], [p1, k1] = CAMERA[i];
     if (pos <= p1) {
       const k = smooth(clamp01((pos - p0) / (p1 - p0)));
-      w[k0] += 1 - k; w[k1] += k;
+      w[indexOf(k0)] += 1 - k; w[indexOf(k1)] += k;
       return w;
     }
   }
@@ -107,15 +123,42 @@ export function cameraWeightsAt(pos) {
   return w;
 }
 
+// Blend two camera stops. The target moves straight across, but the camera
+// swings round it keeping its distance (blended between the two stops'
+// distances) instead of cutting the corner, which would swoop in close and
+// make the scene balloon mid-move. `back` pulls the camera further out in
+// the middle of the move (0 = none, 0.2 = 20% further at the half-way point).
+function blendStops(a, b, k, back = 0) {
+  if (a === b || k <= 0) return { cam: [...a.cam], target: [...a.target] };
+  if (k >= 1) return { cam: [...b.cam], target: [...b.target] };
+  const oa = a.cam.map((v, i) => v - a.target[i]);
+  const ob = b.cam.map((v, i) => v - b.target[i]);
+  const len = (v) => Math.hypot(...v);
+  const la = len(oa), lb = len(ob);
+  // Moving in, the camera stays back (and keeps aiming near the old target)
+  // until late; moving out, it backs off early. Either way the scene is
+  // seen from far while it changes shape.
+  const kd = lb < la ? k * k : 1 - (1 - k) * (1 - k);
+  const target = mix(a.target, b.target, kd);
+  const o = mix(oa, ob, k);
+  const want = (la + (lb - la) * kd) * (1 + back * 4 * k * (1 - k));
+  const l = len(o) || 1;
+  return { cam: target.map((v, i) => v + (o[i] * want) / l), target };
+}
+
 function cameraAt(pos) {
   for (let i = 1; i < CAMERA.length; i++) {
-    const [p0, k0] = CAMERA[i - 1], [p1, k1] = CAMERA[i];
-    if (pos <= p1) {
-      const k = smooth(clamp01((pos - p0) / (p1 - p0)));
-      return { cam: mix(KEYFRAMES[k0].cam, KEYFRAMES[k1].cam, k), target: mix(KEYFRAMES[k0].target, KEYFRAMES[k1].target, k) };
-    }
+    const [p0, k0] = CAMERA[i - 1], [p1, k1, back] = CAMERA[i];
+    if (pos <= p1) return blendStops(stopOf(k0), stopOf(k1), smooth(clamp01((pos - p0) / (p1 - p0))), back);
   }
   return { cam: [...KEYFRAMES[LAST].cam], target: [...KEYFRAMES[LAST].target] };
+}
+
+// Section position where role i (0 = first .role in the work card) holds its
+// pose: the middle of its third of the work band.
+export function rolePos(i) {
+  const r = Math.min(2, Math.max(0, Math.round(Number.isFinite(i) ? i : 0)));
+  return WORK_START + ((r + 0.5) * (WORK_END - WORK_START)) / 3;
 }
 
 function roleAt(pos) {

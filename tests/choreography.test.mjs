@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEYFRAMES, scrollProgress, frameAt, snapFrame, WORK_BAND, cameraWeightsAt } from '../src/choreography.js';
+import { KEYFRAMES, scrollProgress, frameAt, snapFrame, WORK_BAND, cameraWeightsAt, rolePos } from '../src/choreography.js';
 
 const L = KEYFRAMES.length - 1;
 const T = (pos) => pos / L; // section position → scroll progress
@@ -163,4 +163,39 @@ test('cameraWeightsAt: weights sum to 1 and follow the camera timeline', () => {
   assert.equal(cameraWeightsAt(1)[1], 1);
   assert.equal(cameraWeightsAt(3)[3], 1);
   assert.equal(cameraWeightsAt(L)[L], 1);
+});
+
+test('keyframes are object-centred: each stop looks at what it shows', () => {
+  for (const k of KEYFRAMES) {
+    if (k.id === 'how') continue; // the close-up looks at its node
+    assert.ok(Math.abs(k.target[0]) <= 0.3, `${k.id} target x ${k.target[0]}`);
+    assert.ok(Math.abs(k.cam[0] - k.target[0]) <= 0.5, `${k.id} looks sideways`);
+  }
+  const how = KEYFRAMES.find((k) => k.id === 'how');
+  assert.deepEqual(how.target, [3.5, 0, 0], 'the close-up aims at the node of cluster 0');
+});
+
+test('rolePos: each role lands mid-third of the work band, showing its pose', () => {
+  for (const r of [0, 1, 2]) {
+    assert.equal(rolePos(r), mid(r));
+    assert.equal(at(rolePos(r)).role, r);
+    const w = [0, 0, 0, 0, 0]; w[r + 1] = 1;
+    assert.deepEqual(weights(at(rolePos(r)).morph), w);
+  }
+  assert.equal(rolePos(-4), rolePos(0));
+  assert.equal(rolePos(9), rolePos(2));
+  assert.equal(rolePos(NaN), rolePos(0));
+});
+
+test('transitions never swoop in: the camera stays at least as far as the nearer stop', () => {
+  const dist = (f) => Math.hypot(...f.cam.map((v, i) => v - f.target[i]));
+  for (let i = 0; i < L; i++) {
+    const lo = Math.min(dist(at(i)), dist(at(i + 1)));
+    for (let s = 1; s < 50; s++) {
+      const p = i + s / 50;
+      assert.ok(dist(at(p)) >= lo - 1e-6, `pos ${p.toFixed(2)}: ${dist(at(p)).toFixed(2)} < ${lo.toFixed(2)}`);
+    }
+  }
+  // Rising from the front to the top view, it backs off past both stops.
+  assert.ok(dist(at(0.8)) > dist(at(1)), 'pulls back while the network opens');
 });

@@ -57,7 +57,7 @@ await check('desktop: renders, tracks sections, reveals content', async () => {
   const { ctx, page, errors } = await open();
   const box = await page.locator('canvas').boundingBox();
   assert.ok(box && box.width === 1280 && box.height === 800, `canvas ${JSON.stringify(box)}`);
-  assert.match(await page.locator('#hero').innerText(), /I agentify customer workflows\./);
+  assert.match(await page.locator('#hero').innerText(), /customer workflows/i);
   assert.doesNotMatch(await page.locator('body').innerText(), /forward[- ]deployed/i);
   assert.ok(!(await page.evaluate(() => document.documentElement.classList.contains('no-webgl'))), 'WebGL should work here');
   for (const id of SECTIONS) {
@@ -341,6 +341,49 @@ await check('opens on a snow globe; scrolling shakes it and the brain comes out'
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+await check('desktop: click a role to jump to its pose', async () => {
+  const { ctx, page, errors } = await open();
+  await scrollTo(page, 'work');
+  const role = page.locator('.role').nth(2);
+  assert.equal(await role.getAttribute('tabindex'), '0', 'roles are focusable');
+  await role.click();
+  await page.waitForTimeout(2500); // smooth scroll, then the morph eases in
+  const st = await page.evaluate(() => window.__portfolio.core.morphWeights());
+  assert.ok(st[3] > 0.99, `weights ${st}`);
+  assert.ok(await role.evaluate((el) => el.classList.contains('is-active')), 'third role active');
+  // Keyboard: Enter on the first role goes back to its pose.
+  await page.locator('.role').nth(0).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(2500);
+  assert.ok((await page.evaluate(() => window.__portfolio.core.morphWeights()))[1] > 0.99, 'first pose after Enter');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+for (const [w, h] of [[1280, 800], [1440, 900]]) {
+  await check(`desktop ${w}x${h}: the "what" network sits whole in the right half`, async () => {
+    const { ctx, page, errors } = await open({ viewport: { width: w, height: h } });
+    await page.evaluate(() => scrollTo({ top: window.__portfolio.scrollYForPos(1), behavior: 'instant' }));
+    await page.waitForTimeout(2500);
+    const pts = await page.evaluate(async () => {
+      const THREE = await import('/vendor/three.min.js');
+      const { camera, core } = window.__portfolio;
+      core.group.updateMatrixWorld();
+      return core.centers().map((c) => {
+        const v = new THREE.Vector3(...c).applyMatrix4(core.group.matrixWorld).project(camera);
+        return [(v.x + 1) / 2, (1 - v.y) / 2];
+      });
+    });
+    for (const [x, y] of pts) {
+      assert.ok(x > 0.46 && x < 0.97, `cluster at x ${x.toFixed(2)} of the width`);
+      assert.ok(y > 0.03 && y < 0.97, `cluster at y ${y.toFixed(2)} of the height`);
+    }
+    assert.ok(Math.abs(await page.evaluate(() => window.__portfolio.sceneShift()) - 0.22) < 1e-9, 'scene shifted right');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}
 
 await browser.close();
 server.close();

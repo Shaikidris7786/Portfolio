@@ -1,5 +1,5 @@
 // Wires scroll position to the 3D agent core and reveals the page's content.
-import { KEYFRAMES, scrollProgress, frameAt, snapFrame, GLOBE, cameraWeightsAt } from './choreography.js';
+import { KEYFRAMES, scrollProgress, frameAt, snapFrame, GLOBE, cameraWeightsAt, rolePos } from './choreography.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sections = KEYFRAMES.map((k) => document.getElementById(k.id));
@@ -19,6 +19,16 @@ function progress() {
     if (y >= tops[i]) return (i + scrollProgress(y - tops[i], tops[i + 1] - tops[i])) / LAST;
   }
   return 0;
+}
+
+// Scroll position (px) for a section position: the inverse of progress().
+function scrollYForPos(pos) {
+  const tops = sections.map((s) => s.offsetTop);
+  tops[LAST] = Math.min(tops[LAST], document.documentElement.scrollHeight - innerHeight);
+  if (!(pos > 0)) return 0;
+  if (pos >= LAST) return tops[LAST];
+  const i = Math.floor(pos);
+  return tops[i] + (tops[i + 1] - tops[i]) * (pos - i);
 }
 
 function currentFrame() {
@@ -75,6 +85,19 @@ document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
 
 document.getElementById('year').textContent = new Date().getFullYear();
 
+// ---------- Roles: click (or Enter / Space) to jump to that role's pose ----------
+roles.forEach((r, i) => {
+  if (!r.hasAttribute('tabindex')) r.tabIndex = 0;
+  if (!r.hasAttribute('role')) r.setAttribute('role', 'button');
+  const go = () => scrollTo({ top: Math.round(scrollYForPos(rolePos(i))), behavior: reducedMotion ? 'instant' : 'smooth' });
+  r.addEventListener('click', (e) => { if (!e.target.closest('a')) go(); });
+  r.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    e.preventDefault();
+    go();
+  });
+});
+
 // ---------- Scroll direction ----------
 // The globe only shakes and bursts on the way down; scrolling back up, the
 // brain simply settles back into the globe.
@@ -125,7 +148,12 @@ async function start3D() {
     load('shapes.bin', (b) => decodeShapes(b, nodeCount)), // career poses, see tools/shapes.py
   ]);
   const brainSource = nodes ? 'blender' : 'generated';
-  const core = createAgentCore(THREE, { nodeCount, maxEdges: small ? 2000 : 5000, reducedMotion, pixelRatio: pixelRatio(), nodes, mesh, shapes: nodes ? shapes : null });
+  // Desktop figures have over twice the points of a phone's, packed into the
+  // same outline: keep them soft so they glow beside the text, not glare.
+  const core = createAgentCore(THREE, {
+    nodeCount, maxEdges: small ? 2000 : 5000, reducedMotion, pixelRatio: pixelRatio(), nodes, mesh, shapes: nodes ? shapes : null,
+    poseGlow: small ? 1.4 : 0.8, focusGlow: small ? 0.6 : 0.4,
+  });
   scene.add(core.group);
 
   const mouse = { x: 0, y: 0 };
@@ -139,27 +167,34 @@ async function start3D() {
   // Portrait phones: how close the camera comes (smaller = bigger scene), and
   // how the career figures are framed above their card.
   const PHONE_FIT = 0.78;
-  const PHONE_POSE = { lower: 0, back: 0 };
+  // (back 0.1: the desktop work view moved in from 9.5 to 8.6; phones keep the old framing.)
+  const PHONE_POSE = { lower: 0, back: 0.1 };
   // Portrait phones stack the cards at the bottom, so render the scene
   // shifted up into the free space above them. The intro has no card (just
   // the name on top and a line at the bottom), so the lift eases in only
   // once the brain is out.
+  // Everywhere else the text sits in a left column, so the whole image is
+  // shifted right: the scene's centre lands at (0.5 + SCENE_SHIFT) of the
+  // width in every section. Keyframes stay centred on what they show.
+  const SCENE_SHIFT = 0.22;
   const isPortraitPhone = () => innerWidth < 768 && innerHeight > innerWidth;
-  let lift = -1;
+  let lift = -1, shift = -1;
   function layoutView() {
-    if (!isPortraitPhone()) { lift = -1; camera.clearViewOffset(); return; }
-    const t = Math.min(1, Math.max(0, (progress() * LAST - 0.5) / 0.4));
-    const want = 0.04 + 0.16 * t * t * (3 - 2 * t);
-    if (Math.abs(want - lift) < 1e-4) return;
-    lift = want;
-    camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * lift, innerWidth, innerHeight);
+    let wantLift = 0, wantShift = 0;
+    if (isPortraitPhone()) {
+      const t = Math.min(1, Math.max(0, (progress() * LAST - 0.5) / 0.4));
+      wantLift = 0.04 + 0.16 * t * t * (3 - 2 * t);
+    } else wantShift = SCENE_SHIFT;
+    if (Math.abs(wantLift - lift) < 1e-4 && wantShift === shift) return;
+    lift = wantLift; shift = wantShift;
+    camera.setViewOffset(innerWidth, innerHeight, -innerWidth * shift, innerHeight * lift, innerWidth, innerHeight);
     camera.updateProjectionMatrix();
   }
   layoutView();
 
   function onResize() {
     camera.aspect = innerWidth / innerHeight;
-    lift = -1; // the screen size changed: recompute the offset
+    lift = shift = -1; // the screen size changed: recompute the offset
     layoutView();
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(pixelRatio());
@@ -180,20 +215,9 @@ async function start3D() {
   function desired(f) {
     wantCam.fromArray(f.cam);
     wantTarget.fromArray(f.target);
-    // The "what" stop is framed off-centre to clear a side card on wide
-    // screens; on portrait phones the card is below, so re-centre it.
-    // Cards sit below the scene on portrait phones, so every stop is centred:
-    // undo each keyframe's sideways framing by as much as that keyframe counts.
     if (isPortraitPhone()) {
-      const pos = progress() * LAST;
-      const w = cameraWeightsAt(pos);
-      for (let k = 0; k < KEYFRAMES.length; k++) {
-        if (!w[k]) continue;
-        wantCam.x -= KEYFRAMES[k].target[0] * w[k];
-        wantTarget.x -= KEYFRAMES[k].target[0] * w[k];
-      }
       // Career poses: raise the figure above the pinned card and frame it large.
-      const p = w[KEYFRAMES.findIndex((k) => k.id === 'work')];
+      const p = cameraWeightsAt(progress() * LAST)[KEYFRAMES.findIndex((k) => k.id === 'work')];
       wantCam.y -= PHONE_POSE.lower * p;
       wantTarget.y -= PHONE_POSE.lower * p;
       wantCam.sub(wantTarget).multiplyScalar(1 + PHONE_POSE.back * p).add(wantTarget);
@@ -250,7 +274,7 @@ async function start3D() {
   });
   addEventListener('keydown', (e) => { if (e.key === 's' && !e.metaKey && !e.ctrlKey) core.shake(); });
 
-  window.__portfolio = { camera, renderer, core, nodeCount, brainSource, shapeCount: core.shapeCount, progress, frame: currentFrame };
+  window.__portfolio = { camera, renderer, core, nodeCount, brainSource, shapeCount: core.shapeCount, progress, frame: currentFrame, scrollYForPos, sceneShift: () => shift };
 }
 
 function fallback(err) {
@@ -259,7 +283,7 @@ function fallback(err) {
   const onScroll = () => syncPage(currentFrame());
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();
-  window.__portfolio = { progress, frame: currentFrame };
+  window.__portfolio = { progress, frame: currentFrame, scrollYForPos };
 }
 
 function webglAvailable() {
