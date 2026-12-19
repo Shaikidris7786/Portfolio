@@ -613,6 +613,19 @@ await check('analytics: on with a site code, counts downloads, clicks, sections 
   await ctx.close();
 });
 
+await check('contact: "shake" keeps its own fill, so it stays visible while it wiggles', async () => {
+  const { ctx, page, errors } = await open();
+  await scrollTo(page, 'contact');
+  const st = await page.locator('#contact .shake').evaluate((el) => {
+    const c = getComputedStyle(el);
+    return [c.webkitBackgroundClip || c.backgroundClip, c.backgroundImage];
+  });
+  assert.equal(st[0], 'text');
+  assert.match(st[1], /gradient/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');
