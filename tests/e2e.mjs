@@ -283,7 +283,7 @@ await check('uses the Blender brain; falls back to the generated one if it canno
 
 await check('work section: brain morphs into one career pose per role', async () => {
   const { ctx, page, errors } = await open();
-  assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 6, 'brain + 3 poses + globe + agent');
+  assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 8, 'brain + 3 poses + globe + agent + guide + tools');
   const goto = (pos) => page.evaluate(async (pos) => {
     const tops = ['hero', 'what', 'work', 'results', 'how', 'toolkit', 'contact'].map((id) => document.getElementById(id).offsetTop);
     const i = Math.floor(pos), f = pos - i;
@@ -312,6 +312,15 @@ await check('work section: brain morphs into one career pose per role', async ()
   assert.ok(how[5] > 0.99, `how: weights ${how}`);
   assert.equal(await page.evaluate(() => window.__portfolio.frame().spread), 0, 'how: the agent is whole');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/how-agent.png` });
+  // Results: the consultant guiding customers; toolkit: the gears and tools. Whole at their stops.
+  for (const [pos, slot, name] of [[3, 6, 'results-guide'], [5, 7, 'toolkit-tools']]) {
+    await page.evaluate((p) => scrollTo({ top: window.__portfolio.scrollYForPos(p), behavior: 'instant' }), pos);
+    await page.waitForTimeout(900);
+    const w = await page.evaluate(() => window.__portfolio.core.morphWeights());
+    assert.ok(w[slot] > 0.99, `${name}: weights ${w}`);
+    assert.equal(await page.evaluate(() => window.__portfolio.frame().spread), 0, `${name}: whole`);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  }
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -371,7 +380,7 @@ await check('desktop: click a role to jump to its pose', async () => {
 });
 
 for (const [w, h] of [[1280, 800], [1440, 900]]) {
-  await check(`desktop ${w}x${h}: the "what" network sits whole in the right half`, async () => {
+  await check(`desktop ${w}x${h}: the "what" network, the results guide and the toolkit sit whole in the right half`, async () => {
     const { ctx, page, errors } = await open({ viewport: { width: w, height: h } });
     await page.evaluate(() => scrollTo({ top: window.__portfolio.scrollYForPos(1), behavior: 'instant' }));
     await page.waitForTimeout(2500);
@@ -389,6 +398,26 @@ for (const [w, h] of [[1280, 800], [1440, 900]]) {
       assert.ok(y > 0.03 && y < 0.97, `cluster at y ${y.toFixed(2)} of the height`);
     }
     assert.ok(Math.abs(await page.evaluate(() => window.__portfolio.sceneShift()) - 0.22) < 1e-9, 'scene shifted right');
+    // The results guide and the toolkit's tools sit whole right of their cards.
+    for (const [id, pos] of [['results', 3], ['toolkit', 5]]) {
+      await page.evaluate((p) => scrollTo({ top: window.__portfolio.scrollYForPos(p), behavior: 'instant' }), pos);
+      await page.waitForTimeout(2500);
+      const [box, cardRight] = await page.evaluate(async (id) => {
+        const THREE = await import('/vendor/three.min.js');
+        const { camera, core } = window.__portfolio;
+        core.group.updateMatrixWorld();
+        const pts = core.group.children.find((c) => c.isPoints).geometry.attributes.position;
+        const v = new THREE.Vector3(), b = [1, 1, 0, 0];
+        for (let i = 0; i < pts.count; i++) {
+          v.fromBufferAttribute(pts, i).applyMatrix4(core.group.matrixWorld).project(camera);
+          const x = (v.x + 1) / 2, y = (1 - v.y) / 2;
+          b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
+        }
+        return [b, document.querySelector(`#${id} .card`).getBoundingClientRect().right / innerWidth];
+      }, id);
+      assert.ok(box[0] > cardRight && box[2] < 0.97, `${id}: figure x ${box[0].toFixed(2)}..${box[2].toFixed(2)}, card ends ${cardRight.toFixed(2)}`);
+      assert.ok(box[1] > 0.03 && box[3] < 0.97, `${id}: figure y ${box[1].toFixed(2)}..${box[3].toFixed(2)}`);
+    }
     assert.deepEqual(errors, []);
     await ctx.close();
   });
@@ -629,6 +658,25 @@ await check('contact: "shake" keeps its own fill, so it stays visible while it w
   });
   assert.equal(st[0], 'text');
   assert.match(st[1], /gradient/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('How I work: steps light up one by one while the card holds', async () => {
+  const { ctx, page, errors } = await open();
+  const lit = async (f) => {
+    await page.evaluate((f) => {
+      const s = document.getElementById('how'), pin = s.querySelector('.pin');
+      const top = s.offsetTop + Math.max(0, pin.offsetHeight - innerHeight);
+      const hold = s.offsetHeight - pin.offsetHeight;
+      scrollTo({ top: top + hold * f, behavior: 'instant' });
+    }, f);
+    await page.waitForTimeout(200);
+    return page.evaluate(() => [...document.querySelectorAll('#how .flow > li')].map((li) => li.classList.contains('is-on')));
+  };
+  assert.deepEqual(await lit(0.05), [true, false, false]);
+  assert.deepEqual(await lit(0.5), [true, true, false]);
+  assert.deepEqual(await lit(0.98), [true, true, true]);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

@@ -1,7 +1,8 @@
 // The "agent core": a glowing sphere of connected nodes — a brain made of
 // agents. As the page scrolls, `frame.spread` opens the sphere into three
 // clusters (the "other peaks"), and `frame.morph` turns the points into the
-// snow globe, the career poses or the agent at its laptop.
+// snow globe, the career poses, the consultant guiding customers, the agent
+// at its laptop or the gears and tools.
 //
 // generateNodes / buildEdges / clusterCenters are pure and unit-tested.
 
@@ -240,7 +241,7 @@ function glowMaterial(THREE, pixelRatio, maxSize = 22) {
   });
 }
 
-// Career poses and the How I work agent (tools/shapes.py): uint32 shapeCount, uint32 pointCount, then
+// Career poses, the agent, the results guide and the tools (tools/shapes.py): uint32 shapeCount, uint32 pointCount, then
 // per shape pointCount int16 triples / 8000. Returns each shape's first
 // `count` points; point i matches point i of brain-points.bin.
 export function decodeShapes(buffer, count) {
@@ -379,14 +380,15 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
   const edges = buildEdges(base, 0.21, maxEdges);
 
   // Shape slots: 0 the brain, 1..3 the career poses, 4 the snow globe,
-  // 5 the agent at its laptop (the fourth shape in shapes.bin).
+  // then the rest of shapes.bin in order: 5 the agent at its laptop,
+  // 6 the consultant guiding customers (results), 7 gears and tools (toolkit).
   const poses = (shapes || []).filter((sh) => sh.length === base.length);
   const globe = makeGlobe(base);
   const GLOBE = 4;
   const globeLive = new Float32Array(nodeCount * 3); // the globe with its snow moving
-  const shapeList = [base, poses[0] ?? null, poses[1] ?? null, poses[2] ?? null, globeLive, poses[3] ?? null];
+  const shapeList = [base, poses[0] ?? null, poses[1] ?? null, poses[2] ?? null, globeLive, poses[3] ?? null, poses[4] ?? null, poses[5] ?? null];
   const cur = new Float32Array(nodeCount * 3); // the blended shape this frame
-  const weights = [1, 0, 0, 0, 0, 0];
+  const weights = new Array(shapeList.length).fill(0); weights[0] = 1;
   const snowPhase = new Float32Array(nodeCount);
   for (let i = 0; i < nodeCount; i++) snowPhase[i] = rand() * Math.PI * 2;
   let snowSpin = 0;

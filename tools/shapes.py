@@ -2,7 +2,7 @@
 the How I work agent.
 
 Run headless (after tools/brain.py has written brain-points.bin):
-    blender -b --python tools/shapes.py -- <assets_dir> [--render <png_dir>]
+    blender -b --python tools/shapes.py -- <assets_dir> [--render <png_dir>] [--append] [--only <k>]
 
 Writes <assets_dir>/shapes.bin: uint32 shapeCount, uint32 pointCount, then
 shapeCount blocks of pointCount int16 triples * 8000, in three.js axes.
@@ -15,9 +15,15 @@ Poses, newest role first (the page lists the roles that way):
     2 Consultant (2024–25): a figure building a block wall, hammer raised,
       with a star above it (the CSSC Star award)
     3 Associate (2022–24): a figure climbing a staircase
-Then, appended (shape slot 5 on the page, after the snow globe at 4):
+Then, appended (shape slots 5.. on the page, after the snow globe at 4):
     4 How I work: a friendly robot waving at a laptop, and above it the
       little workflow it runs: person -> decision -> agent
+    5 What I delivered: a consultant pointing the way up a rising bar
+      chart, two customers following his lead
+    6 Toolkit: two meshing gears, a hammer and a wrench crossed below
+
+Add a pose by appending it to POSES and running with --append: the blocks
+already in shapes.bin stay byte-identical (a full re-run reorders points).
 
 Everything is built directly in three.js axes: x right, y up, z toward the viewer.
 """
@@ -33,6 +39,11 @@ from mathutils import Matrix, Quaternion, Vector
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ASSETS = os.path.abspath(ARGS[0] if ARGS else "assets")
 RENDER_DIR = ARGS[ARGS.index("--render") + 1] if "--render" in ARGS else None
+# --append: keep the blocks already in shapes.bin byte for byte (a re-run
+# would reorder their points) and build only the poses after them.
+APPEND = "--append" in ARGS
+# --only <k>: build pose k (1-based) alone, for a quick look with --render.
+ONLY = int(ARGS[ARGS.index("--only") + 1]) if "--only" in ARGS else None
 SEED = 11
 FIT_HEIGHT, FIT_WIDTH = 4.6, 4.4  # every pose is scaled to fit this box, centred
 EDGE_WIDTH = 0.16  # an edge-sampled prop counts as a strip this wide when sharing points
@@ -285,6 +296,105 @@ def pose_agent():
     arrow(V(2.05, y - 0.32, 0), V(1.55, 3.0, 0))  # the agent takes the work to the laptop
 
 
+def gear(c, r, teeth, depth=0.22, tooth=0.22, phase=0.0, weight=1.5):
+    """A cog seen face on: the toothed rim front and back, tooth tips joined
+    across, a hub ring and spokes."""
+    prof = []
+    for k in range(teeth):
+        a0 = phase + 2 * math.pi * k / teeth
+        step = 2 * math.pi / teeth
+        for f, rr in ((0.0, r), (0.12, r + tooth), (0.38, r + tooth), (0.5, r)):
+            prof.append((math.cos(a0 + f * step) * rr, math.sin(a0 + f * step) * rr))
+        prof.append((math.cos(a0 + 0.75 * step) * r, math.sin(a0 + 0.75 * step) * r))
+    verts, edges = [], []
+    n = len(prof)
+    for z in (-depth / 2, depth / 2):
+        base = len(verts)
+        verts += [(c.x + x, c.y + y, c.z + z) for x, y in prof]
+        edges += [(base + k, base + (k + 1) % n) for k in range(n)]
+    edges += [(k, k + n) for k in range(n) if k % 5 in (1, 2)]  # tooth tips across
+    hub = r * 0.32
+    base = len(verts)
+    m = 16
+    verts += [(c.x + math.cos(2 * math.pi * k / m) * hub, c.y + math.sin(2 * math.pi * k / m) * hub, c.z + depth / 2) for k in range(m)]
+    edges += [(base + k, base + (k + 1) % m) for k in range(m)]
+    for k in range(4):  # spokes, hub to rim
+        a = phase + math.pi / 4 + k * math.pi / 2
+        i = len(verts)
+        verts += [(c.x + math.cos(a) * hub, c.y + math.sin(a) * hub, c.z + depth / 2), (c.x + math.cos(a) * r * 0.92, c.y + math.sin(a) * r * 0.92, c.z + depth / 2)]
+        edges.append((i, i + 1))
+    me = bpy.data.meshes.new("Gear")
+    me.from_pydata(verts, edges, [])
+    ob = bpy.data.objects.new("Gear", me)
+    bpy.context.collection.objects.link(ob)
+    ob["weight"] = weight
+    ob["edges"] = True
+    return ob
+
+
+def small_figure(x, s, lean=0.0, arm=None):
+    """A customer: a smaller, simpler person standing at x, scale s, facing the viewer."""
+    j = {
+        "pelvis": V(0, 1.9, 0), "chest": V(0, 2.75, 0), "neck": V(0, 3.05, 0), "head": V(0, 3.35, 0),
+        "shoulderL": V(0.38, 2.88, 0), "elbowL": V(0.62, 2.4, 0.05), "handL": V(0.76, 1.95, 0.1),
+        "shoulderR": V(-0.38, 2.88, 0), "elbowR": V(-0.62, 2.4, 0.05), "handR": V(-0.76, 1.95, 0.1),
+        "hipL": V(0.16, 1.85, 0), "kneeL": V(0.24, 0.95, 0.05), "ankleL": V(0.28, 0.08, 0), "toeL": V(0.3, 0.02, 0.26),
+        "hipR": V(-0.16, 1.85, 0), "kneeR": V(-0.24, 0.95, 0.05), "ankleR": V(-0.28, 0.08, 0), "toeR": V(-0.3, 0.02, 0.26),
+    }
+    if arm:
+        j.update(arm)
+    figure({k: V(x + (v.x + lean * v.y) * s, v.y * s, v.z * s) for k, v in j.items()})
+
+
+def pose_guide():
+    """What I delivered at Gainsight: a consultant pointing the way up a rising
+    bar chart, two customers following his lead."""
+    # The results: three rising bars and a trend arrow climbing past them.
+    for k, h in enumerate((1.0, 1.8, 2.7)):
+        box(V(0.85 + k * 0.62, h / 2, 0), (0.46, h, 0.4), weight=2.2)
+    polyline([V(0.4, 0.0, 0), V(2.6, 0.0, 0)], weight=1.6)  # the ground line
+    arrow(V(0.55, 1.7, 0.25), V(2.6, 4.0, 0.25), weight=4.0, head=0.55)
+    # The consultant, beside the chart, pointing up it.
+    j = {
+        "pelvis": V(-0.35, 1.9, 0), "chest": V(-0.35, 2.8, 0), "neck": V(-0.35, 3.1, 0), "head": V(-0.35, 3.4, 0),
+        "shoulderL": V(0.05, 2.95, 0), "elbowL": V(0.45, 3.3, 0.1), "handL": V(0.85, 3.65, 0.15),
+        # The other hand beckons the customers on.
+        "shoulderR": V(-0.75, 2.95, 0), "elbowR": V(-1.0, 2.55, 0.1), "handR": V(-1.05, 3.05, 0.15),
+        "hipL": V(-0.18, 1.85, 0), "kneeL": V(-0.08, 0.95, 0.05), "ankleL": V(-0.02, 0.08, 0), "toeL": V(0.05, 0.02, 0.28),
+        "hipR": V(-0.52, 1.85, 0), "kneeR": V(-0.62, 0.95, 0.05), "ankleR": V(-0.68, 0.08, 0), "toeR": V(-0.75, 0.02, 0.28),
+    }
+    figure(j)
+    # Two customers following, smaller, a step behind.
+    small_figure(-1.6, 0.64)
+    small_figure(-2.6, 0.56)
+
+
+def pose_tools():
+    """Toolkit: two meshing gears, with a hammer and a wrench crossed below."""
+    gear(V(-0.5, 3.45, 0), 0.95, 12, tooth=0.2, weight=1.6)
+    gear(V(1.06, 4.18, 0), 0.52, 7, tooth=0.2, phase=0.25, weight=1.6)
+    star(V(1.3, 2.85, 0.2), 0.24, weight=3)  # a spark where the work happens
+    # Hammer: handle from bottom-left up to the right, head across its top.
+    h0, h1 = V(-1.4, 0.0, 0.1), V(0.9, 1.65, 0.1)
+    segment(h0, h1, 0.1, weight=2.5)
+    d = (h1 - h0).normalized()
+    nrm = V(-d.y, d.x, 0)
+    box(h1 + d * 0.05, (1.05, 0.4, 0.36), weight=1.5, rot=(0, 0, math.atan2(nrm.y, nrm.x)))
+    # Wrench: handle from bottom-right up to the left, an open jaw at its end.
+    w0, w1 = V(1.4, 0.0, -0.1), V(-0.9, 1.65, -0.1)
+    segment(w0, w1, 0.1, weight=2.5)
+    e = (w1 - w0).normalized()
+    side = V(-e.y, e.x, 0)
+    jaw = []
+    for k in range(13):  # a C round the end, open away from the handle
+        a = math.radians(-140 + 280 * k / 12)
+        jaw.append(w1 + (e * math.cos(a) + side * math.sin(a)) * 0.42 + e * 0.15)
+    inner = [w1 + (e * math.cos(math.radians(a)) + side * math.sin(math.radians(a))) * 0.2 + e * 0.32 for a in (140, 70, 0, -70, -140)]
+    polyline(jaw + inner, weight=2.4, closed=True)
+    ring = [w0 + (e * math.cos(2 * math.pi * k / 14) + side * math.sin(2 * math.pi * k / 14)) * 0.25 - e * 0.1 for k in range(14)]
+    polyline(ring, weight=2.4, closed=True)
+
+
 # Newest role first, each with a turn of the side-on poses toward the viewer.
 POSES = None  # filled in below, once the pose functions exist
 
@@ -379,8 +489,16 @@ def main():
     brain = [V(*(c / 8000 for c in struct.unpack_from("<3h", raw, i * 6))) for i in range(n)]
     brain_rank = morton_rank(brain)  # brain_rank[r] = brain point index at rank r
 
-    shapes = []
+    shapes, kept = [], b""
+    if APPEND:
+        with open(os.path.join(ASSETS, "shapes.bin"), "rb") as f:
+            old = f.read()
+        count, pc = struct.unpack_from("<II", old)
+        assert pc == n, "shapes.bin is for another brain"
+        kept = old[8:8 + count * n * 6]
     for k, (build, yaw) in enumerate(POSES, 1):
+        if (APPEND and k <= len(kept) // (n * 6)) or (ONLY and k != ONLY):
+            continue
         clear()
         build()
         turn(yaw)
@@ -397,8 +515,12 @@ def main():
             ordered[brain_rank[r]] = pts[rank[r]]
         shapes.append(ordered)
 
+    if ONLY:
+        print(f"shapes: built pose {ONLY} only, shapes.bin untouched")
+        return
     with open(os.path.join(ASSETS, "shapes.bin"), "wb") as f:
-        f.write(struct.pack("<II", len(shapes), n))
+        f.write(struct.pack("<II", len(kept) // (n * 6) + len(shapes), n))
+        f.write(kept)
         for pts in shapes:
             for p in pts:
                 f.write(struct.pack("<3h", *(round(c * 8000) for c in p)))
@@ -407,5 +529,5 @@ def main():
 
 # Appended after the career poses: the How I work figure (shape slot 5 on the
 # page; slot 4 is the snow globe, built there from the brain's own points).
-POSES = [(pose_flag, 0.0), (pose_build, -0.2), (pose_climb, -0.25), (pose_agent, -0.2)]
+POSES = [(pose_flag, 0.0), (pose_build, -0.2), (pose_climb, -0.25), (pose_agent, -0.2), (pose_guide, -0.15), (pose_tools, -0.12)]
 main()

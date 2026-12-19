@@ -115,6 +115,15 @@ function syncReading() {
     const card = pins[i].querySelector('.card');
     const h = holdProgress(i, g);
     if (card) card.style.setProperty('--read', (h < 0 ? 0 : h).toFixed(3));
+    // A step-by-step card (How I work) lights one step per third of the hold.
+    const steps = card?.querySelectorAll('.flow > li');
+    if (steps?.length) {
+      const u = Math.max(0, h) * steps.length; // 0..n
+      steps.forEach((li, k) => {
+        li.classList.toggle('is-on', k === 0 || u >= k);
+        li.style.setProperty('--fill', `${(Math.min(1, Math.max(0, u - k)) * 100).toFixed(1)}%`);
+      });
+    }
   });
 }
 
@@ -271,15 +280,26 @@ async function start3D() {
   // The contact globe's size (world units): glass top to base bottom, and width.
   const GLOBE_H = 4.65, GLOBE_MID = 0.175, GLOBE_W = 4.3;
   const sayLine = document.querySelector('#contact .say');
-  // The How I work agent (tools/shapes.py fits it to 4.6 x 4.4, centred).
-  const AGENT_H = 4.6, AGENT_W = 4.4, HOW = KEYFRAMES.findIndex((k) => k.id === 'how');
-  const howCard = document.querySelector('#how .card');
+  // Figures that stand whole above their pinned card on a portrait phone
+  // (tools/shapes.py fits each into 4.6 x 4.4, centred): the results guide
+  // (wide and short), the How I work agent, the toolkit's gears and tools.
+  // `top`/`floor` bound the band they get (fractions of the screen height).
+  // `strip`: the card covers most of the screen once pinned, so the figure
+  // follows the card's top as it rises and ends small in the strip above it
+  // (if that strip is at least this tall; else it ends behind the card).
+  const PHONE_FIGURES = [
+    { id: 'results', h: 3.35, w: 4.4, top: 0.075, floor: 0.34 },
+    { id: 'how', h: 4.6, w: 4.4, top: 0.075, floor: 0.3 },
+    { id: 'toolkit', h: 4.6, w: 4.3, top: 0.075, floor: 0.42, strip: 0.15 },
+  ].map((f) => ({ ...f, i: KEYFRAMES.findIndex((k) => k.id === f.id), card: document.querySelector(`#${f.id} .card`) }));
+  const figCam = new THREE.Vector3(), figTarget = new THREE.Vector3();
   const phoneCam = new THREE.Vector3(), phoneTarget = new THREE.Vector3();
   const { MathUtils } = THREE;
   // Where the camera wants to be for frame f.
   const wantCam = new THREE.Vector3();
   const wantTarget = new THREE.Vector3();
   const lookAt = new THREE.Vector3();
+  let behind = 0; // 0..1: how far a card covers the figure on show (phones)
   function desired(f) {
     wantCam.fromArray(f.cam);
     wantTarget.fromArray(f.target);
@@ -301,22 +321,47 @@ async function start3D() {
     // Short landscape phones: shrink the scene so text below it stays clear.
     const fit = Math.max(1, (isPortraitPhone() ? PHONE_FIT : 0.95) / camera.aspect, innerHeight < 500 ? 1.45 : 1);
     if (fit > 1) wantCam.sub(wantTarget).multiplyScalar(fit).add(wantTarget);
-    // How I work on a phone: the agent stands whole between the top bar and
-    // the card, as big as fits.
-    const h = isPortraitPhone() ? cameraWeightsAt(progress() * LAST)[HOW] : 0;
-    if (h > 0 && howCard) {
-      // Where the card's top sits once it is pinned (not where it is now, as
-      // it scrolls in), so the framing holds still through the move.
-      const pin = howCard.closest('.pin');
-      const cardTop = pin ? Math.min(0, innerHeight - pin.offsetHeight) + howCard.getBoundingClientRect().top - pin.getBoundingClientRect().top : innerHeight / 2;
-      const top = 0.075, bottom = Math.min(0.75, Math.max(0.3, cardTop / innerHeight));
-      const margin = 0.025, L = Math.max(0, lift);
-      const tan = Math.tan(MathUtils.degToRad(camera.fov / 2));
-      const H = Math.max(AGENT_H / (bottom - top - 2 * margin), (AGENT_W * 1.1) / camera.aspect); // visible height, world units
-      const ty = -(0.5 - L - (top + bottom) / 2) * H;
-      wantTarget.lerp(phoneTarget.set(0, ty, 0), h);
-      wantCam.lerp(phoneCam.set(0, ty, H / (2 * tan)), h);
-    }
+    // Results, How I work and the toolkit on a phone: the figure stands whole
+    // between the top bar and the card, as big as fits.
+    if (isPortraitPhone()) {
+      const w = cameraWeightsAt(progress() * LAST);
+      // Neighbouring figures blend by their camera weights.
+      let sum = 0, cover = 0;
+      figTarget.set(0, 0, 0); figCam.set(0, 0, 0);
+      for (const fig of PHONE_FIGURES) {
+        const h = w[fig.i];
+        if (!(h > 0) || !fig.card) continue;
+        // Where the card's top sits once it is pinned (not where it is now, as
+        // it scrolls in), so the framing holds still through the move. A card
+        // taller than the screen covers it all once pinned: the figure gets
+        // the top band (fig.floor) for the moment before the card arrives.
+        const pin = fig.card.closest('.pin');
+        const cardTop = pin ? Math.min(0, innerHeight - pin.offsetHeight) + fig.card.getBoundingClientRect().top - pin.getBoundingClientRect().top : innerHeight / 2;
+        let bottom = Math.max(fig.floor, cardTop / innerHeight);
+        if (fig.strip) {
+          const pinned = cardTop / innerHeight, live = fig.card.getBoundingClientRect().top / innerHeight;
+          bottom = Math.max(pinned >= fig.strip ? pinned : fig.floor, live);
+        }
+        bottom = Math.min(0.75, bottom);
+        const top = fig.top, margin = bottom - top < 0.25 ? 0.008 : 0.025, L = Math.max(0, lift);
+        const tan = Math.tan(MathUtils.degToRad(camera.fov / 2));
+        const H = Math.max(fig.h / (bottom - top - 2 * margin), (fig.w * 1.1) / camera.aspect); // visible height, world units
+        const ty = -(0.5 - L - (top + bottom) / 2) * H;
+        // How much of the figure's band the card covers right now (the tall
+        // results card passes right over it): the scene dims behind the text.
+        const live = fig.card.getBoundingClientRect();
+        const over = Math.min(bottom, live.bottom / innerHeight) - Math.max(top, live.top / innerHeight);
+        cover = Math.max(cover, h * Math.min(1, Math.max(0, over / (bottom - top))));
+        figTarget.y += ty * h;
+        figCam.y += ty * h; figCam.z += (H / (2 * tan)) * h;
+        sum += h;
+      }
+      if (sum > 0) {
+        wantTarget.lerp(figTarget.divideScalar(sum), sum);
+        wantCam.lerp(figCam.divideScalar(sum), sum);
+      }
+      behind = cover;
+    } else behind = 0;
     // Contact on a phone: fill the space above the text with the globe, as
     // big as fits, whatever the screen's shape.
     const c = isPortraitPhone() ? cameraWeightsAt(progress() * LAST)[LAST] : 0;
@@ -352,6 +397,8 @@ async function start3D() {
       lookAt.lerp(wantTarget, 0.08);
     }
     camera.lookAt(lookAt);
+    const op = (1 - 0.75 * behind).toFixed(2);
+    if (canvas.style.opacity !== op) canvas.style.opacity = op;
     core.update((now - clock.start) / 1000, f);
     renderer.render(scene, camera);
     requestAnimationFrame(tick);

@@ -239,25 +239,45 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
 .when { font-size: 0.75rem; letter-spacing: 0.12em; color: var(--cyan); }
 .role em { font-style: normal; color: var(--ink); }
 
-.flow { display: grid; gap: 0.9rem; margin-bottom: 1.4rem; }
+/* How I work: a three-step path (person → decision → agent, like the
+   figure beside it). Steps light up one by one while the card holds
+   (main.js sets data-step); the rail between them fills as you go. */
+.flow { display: grid; gap: 0; margin-bottom: 1.4rem; counter-reset: f; }
 .flow li {
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.02);
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.6rem 1fr;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.55rem 0;
 }
-.flow li + li { position: relative; }
-/* A small arrow between steps: one leads to the next. */
-.flow li + li::before {
+.flow-ico {
+  position: relative; z-index: 1;
+  display: grid; place-items: center;
+  width: 2.6rem; height: 2.6rem;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  background: #0b0e18;
+  color: var(--muted);
+  transition: border-color 0.5s var(--ease), color 0.5s var(--ease), box-shadow 0.5s var(--ease);
+}
+.flow-ico svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.flow-txt { display: grid; gap: 0.05rem; font-size: 1rem; color: var(--muted); transition: color 0.5s var(--ease); }
+.flow-txt small { font-size: 0.68rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); opacity: 0.55; transition: opacity 0.5s; }
+/* The rail from one step's circle to the next. */
+.flow li:not(:last-child)::after {
   content: '';
   position: absolute;
-  left: 50%; top: -0.72rem;
-  width: 0.42rem; height: 0.42rem;
-  border-right: 1.5px solid var(--cyan);
-  border-bottom: 1.5px solid var(--cyan);
-  transform: translateX(-50%) rotate(45deg);
-  opacity: 0.8;
+  left: calc(1.3rem - 1px); top: calc(50% + 1.3rem);
+  width: 2px; height: calc(100% - 2.6rem + 0.01px);
+  background: linear-gradient(var(--cyan), var(--violet)) top / 100% var(--fill, 0%) no-repeat, rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
 }
+/* Lit: the step reached so far (all of them without JS). */
+.flow li.is-on .flow-ico, html:not(.js) .flow-ico { border-color: var(--cyan); color: #fff; box-shadow: 0 0 16px rgba(77, 226, 255, 0.45); }
+.flow li.is-on .flow-txt, html:not(.js) .flow-txt { color: #fff; }
+.flow li.is-on small, html:not(.js) .flow-txt small { opacity: 1; }
+.flow li:last-child.is-on .flow-ico { border-color: #a78bfa; box-shadow: 0 0 18px rgba(139, 92, 246, 0.55); }
 .quote { margin: 0; font-style: italic; color: var(--muted); }
 
 /* Proof: numbers, projects, the resume. */
@@ -478,7 +498,6 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   .lead { font-size: 1.08rem; }
   .steps strong, .roles strong { font-size: 1rem; }
   .steps span, .roles li > span:not(.when) { font-size: 0.95rem; }
-  .flow li { font-size: 1rem; }
   .stats dd { font-size: 0.85rem; }
   .projects li > span:not(.when) { font-size: 0.93rem; }
   .edu { font-size: 0.85rem; }
@@ -560,10 +579,13 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   .steps span, .roles li > span:not(.when) { font-size: 0.8rem; line-height: 1.4; }
   .steps li { grid-template-columns: 1.8rem 1fr; }
   .role::before { top: 0.75rem; bottom: 0.7rem; }
-  .flow { gap: 0.45rem; margin-bottom: 0.9rem; }
-  .flow li { padding: 0.6rem 0.8rem; font-size: 0.9rem; }
-  .flow { gap: 0.75rem; }
-  .flow li + li::before { top: -0.62rem; width: 0.36rem; height: 0.36rem; }
+  .flow { margin-bottom: 0.8rem; }
+  .flow li { grid-template-columns: 2.1rem 1fr; gap: 0.7rem; padding: 0.35rem 0; }
+  .flow-ico { width: 2.1rem; height: 2.1rem; }
+  .flow-ico svg { width: 1.05rem; height: 1.05rem; }
+  .flow li:not(:last-child)::after { left: calc(1.05rem - 1px); top: calc(50% + 1.05rem); height: calc(100% - 2.1rem + 0.01px); }
+  .flow-txt { font-size: 0.88rem; }
+  .flow-txt small { font-size: 0.6rem; }
   .big { font-size: 2.7rem; }
   .links { margin: 1.3rem 0; }
   .stats { grid-template-columns: repeat(2, 1fr); gap: 0.45rem; margin-bottom: 0.9rem; }
@@ -586,7 +608,8 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   .lead { font-size: 0.85rem; margin-bottom: 0.6rem; }
   .steps li, .roles li { padding: 0.4rem 0; }
   .steps span, .roles li > span:not(.when) { font-size: 0.78rem; }
-  .flow li { padding: 0.5rem 0.8rem; font-size: 0.85rem; }
+  .flow li { padding: 0.25rem 0; }
+  .flow-txt { font-size: 0.82rem; }
   .big { font-size: 2.6rem; }
   .dots { right: 10px; gap: 10px; }
   .hero-pin { padding-bottom: 4svh; }
