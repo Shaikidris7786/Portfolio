@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const SHOTS = process.argv[2] || null;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
-const SECTIONS = ['hero', 'what', 'work', 'results', 'how', 'contact'];
+const SECTIONS = ['hero', 'what', 'work', 'results', 'how', 'toolkit', 'contact'];
 
 const server = http.createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -283,9 +283,9 @@ await check('uses the Blender brain; falls back to the generated one if it canno
 
 await check('work section: brain morphs into one career pose per role', async () => {
   const { ctx, page, errors } = await open();
-  assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 5, 'brain + 3 poses + globe');
+  assert.equal(await page.evaluate(() => window.__portfolio.shapeCount), 6, 'brain + 3 poses + globe + agent');
   const goto = (pos) => page.evaluate(async (pos) => {
-    const tops = ['hero', 'what', 'work', 'results', 'how', 'contact'].map((id) => document.getElementById(id).offsetTop);
+    const tops = ['hero', 'what', 'work', 'results', 'how', 'toolkit', 'contact'].map((id) => document.getElementById(id).offsetTop);
     const i = Math.floor(pos), f = pos - i;
     scrollTo(0, tops[i] + (tops[i + 1] - tops[i]) * f);
   }, pos);
@@ -305,6 +305,13 @@ await check('work section: brain morphs into one career pose per role', async ()
   await goto(0);
   await page.waitForTimeout(900);
   assert.ok((await page.evaluate(() => window.__portfolio.core.morphWeights()))[4] > 0.99, 'snow globe again at the top');
+  // How I work: the points become the agent at its laptop, whole.
+  await page.evaluate(() => scrollTo({ top: window.__portfolio.scrollYForPos(4), behavior: 'instant' }));
+  await page.waitForTimeout(900);
+  const how = await page.evaluate(() => window.__portfolio.core.morphWeights());
+  assert.ok(how[5] > 0.99, `how: weights ${how}`);
+  assert.equal(await page.evaluate(() => window.__portfolio.frame().spread), 0, 'how: the agent is whole');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/how-agent.png` });
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -313,7 +320,7 @@ await check('opens on a snow globe; scrolling shakes it and the brain comes out'
   const { ctx, page, errors } = await open();
   const w = () => page.evaluate(() => window.__portfolio.core.morphWeights());
   const goto = (pos) => page.evaluate((pos) => {
-    const tops = ['hero', 'what', 'work', 'results', 'how', 'contact'].map((id) => document.getElementById(id).offsetTop);
+    const tops = ['hero', 'what', 'work', 'results', 'how', 'toolkit', 'contact'].map((id) => document.getElementById(id).offsetTop);
     const i = Math.min(tops.length - 2, Math.floor(pos));
     scrollTo({ top: tops[i] + (tops[i + 1] - tops[i]) * (pos - i), behavior: 'instant' });
   }, pos);
@@ -336,7 +343,7 @@ await check('opens on a snow globe; scrolling shakes it and the brain comes out'
   const tag = await page.locator('.tagline .t-brain').boundingBox();
   assert.ok(tag && tag.y > 0 && tag.y < 800, 'tagline still pinned on screen');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-3-brain.png` });
-  await goto(5);
+  await goto(6);
   await page.waitForTimeout(1200);
   assert.ok((await w())[4] > 0.99, 'back into the globe at contact');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/story-9-contact.png` });
@@ -503,6 +510,125 @@ await check('contact form: opens a Netlify form in a dialog and sends it', async
   await page.keyboard.press('Escape');
   assert.equal(await dialog.isVisible(), false, 'Escape closes the dialog');
   assert.ok(await page.evaluate(() => document.activeElement?.classList.contains('contact-open')), 'focus back on the button');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('head: link preview card, favicons and manifest', async () => {
+  const { ctx, page, errors } = await open();
+  const { existsSync } = await import('node:fs');
+  const local = (u) => join(ROOT, decodeURIComponent(new URL(u, 'https://shaikidris7786.github.io/Portfolio/').pathname.replace(/^\/Portfolio\//, '')));
+  const head = await page.evaluate(() => {
+    const m = (sel) => document.head.querySelector(sel)?.getAttribute('content') ?? null;
+    return {
+      ogImage: m('meta[property="og:image"]'),
+      ogUrl: m('meta[property="og:url"]'),
+      ogTitle: m('meta[property="og:title"]'),
+      twCard: m('meta[name="twitter:card"]'),
+      twImage: m('meta[name="twitter:image"]'),
+      canonical: document.head.querySelector('link[rel="canonical"]')?.href,
+      icons: [...document.head.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => l.getAttribute('href')),
+      manifest: document.head.querySelector('link[rel="manifest"]')?.getAttribute('href'),
+      ld: JSON.parse(document.head.querySelector('script[type="application/ld+json"]').textContent),
+    };
+  });
+  assert.match(head.ogImage, /^https:\/\/shaikidris7786\.github\.io\/Portfolio\/assets\//, `og:image ${head.ogImage}`);
+  assert.ok(existsSync(local(head.ogImage)), `og:image file missing: ${head.ogImage}`);
+  assert.equal(head.twImage, head.ogImage);
+  assert.equal(head.twCard, 'summary_large_image');
+  assert.equal(head.ogUrl, 'https://shaikidris7786.github.io/Portfolio/');
+  assert.equal(head.canonical, 'https://shaikidris7786.github.io/Portfolio/');
+  assert.match(head.ogTitle, /Shaik Idris/);
+  assert.ok(head.icons.length >= 3, `icons ${head.icons}`);
+  for (const href of [...head.icons, head.manifest]) {
+    assert.ok(!href.startsWith('/') && !/^[a-z]+:/i.test(href), `icon/manifest path must be relative: ${href}`);
+    assert.ok(existsSync(join(ROOT, href)), `missing ${href}`);
+  }
+  const manifest = JSON.parse(await readFile(join(ROOT, head.manifest), 'utf8'));
+  assert.equal(manifest.short_name, 'Shaik Idris');
+  assert.equal(manifest.theme_color, '#05060a');
+  for (const icon of manifest.icons) assert.ok(existsSync(join(ROOT, icon.src)), `manifest icon missing: ${icon.src}`);
+  assert.equal(head.ld['@type'], 'Person');
+  assert.ok(!/"(email|telephone)"|gmail|mailto|\+91/i.test(JSON.stringify(head.ld)), 'no email or phone in structured data');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('analytics: off by default, no requests to GoatCounter', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  const hits = [];
+  await page.route(/gc\.zgo\.at|goatcounter\.com/, (r) => { hits.push(r.request().url()); return r.abort(); });
+  // Even with the test override on, an empty meta must do nothing.
+  await page.goto(URL_ + '?analytics-test');
+  await page.waitForFunction(() => window.__portfolio, null, { timeout: 20000 }).catch(() => {});
+  assert.equal(await page.locator('meta[name="goatcounter"]').getAttribute('content'), '');
+  await page.locator('.topbar a[href*="linkedin"]').evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()));
+  await page.locator('.topbar a[href*="linkedin"]').click();
+  await scrollTo(page, 'work');
+  assert.deepEqual(hits, []);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('script[src*="goatcounter"], script[src*="zgo.at"]').length), 0);
+  await ctx.close();
+});
+
+await check('analytics: on with a site code, counts downloads, clicks, sections and the contact form', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await page.route(/shaik-idris\.netlify\.app/, (r) => r.fulfill({ status: 200, body: 'ok' }));
+  let countJs = null;
+  await page.route('https://gc.zgo.at/count.js', (r) => {
+    countJs = r.request();
+    return r.fulfill({ contentType: 'text/javascript', body: 'window.goatcounter = { count: (o) => (window.__gc = window.__gc || []).push(o) };' });
+  });
+  await page.route(/\/$|\/\?/, async (r) => {
+    if (r.request().resourceType() !== 'document') return r.fallback();
+    const html = (await readFile(join(ROOT, 'index.html'), 'utf8')).replace('<meta name="goatcounter" content="">', '<meta name="goatcounter" content="test">');
+    return r.fulfill({ contentType: 'text/html', body: html });
+  });
+  await page.addInitScript(() => { window.__analyticsTest = true; });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(URL_);
+  await page.waitForFunction(() => window.__portfolio, null, { timeout: 20000 }).catch(() => {});
+  await page.waitForFunction(() => window.goatcounter, null, { timeout: 5000 });
+  assert.ok(countJs, 'count.js requested');
+  assert.equal(await page.locator('script[src="https://gc.zgo.at/count.js"]').getAttribute('data-goatcounter'), 'https://test.goatcounter.com/count');
+  // Click the top-bar Resume without actually downloading.
+  await page.evaluate(() => document.addEventListener('click', (e) => { if (e.target.closest('a')) e.preventDefault(); }));
+  await page.locator('.topbar a[download]').click();
+  await page.locator('.topbar a[href*="linkedin"]').click();
+  await scrollTo(page, 'work');
+  await scrollTo(page, 'contact');
+  await page.locator('#contact .links a[href^="mailto:"]').click();
+  await page.locator('#contact button', { hasText: 'Send me a message' }).click();
+  const form = page.locator('#contact-dialog form');
+  await form.locator('[name="name"]').fill('Test Person');
+  await form.locator('[name="email"]').fill('test@example.com');
+  await form.locator('[name="message"]').fill('Counting this one.');
+  await form.locator('button[type="submit"]').click();
+  await page.waitForFunction(() => (window.__gc || []).some((e) => e.path === 'contact-form/sent'), null, { timeout: 3000 });
+  const events = await page.evaluate(() => window.__gc);
+  const paths = events.map((e) => e.path);
+  assert.ok(events.every((e) => e.event === true && e.title), 'every count is an event with a title');
+  for (const p of ['resume-download/top-bar', 'linkedin/top-bar', 'email/contact', 'section/hero', 'section/work', 'section/contact', 'contact-form/open', 'contact-form/sent']) {
+    assert.ok(paths.includes(p), `missing ${p} in ${paths.join(', ')}`);
+  }
+  assert.equal(paths.filter((p) => p === 'section/work').length, 1, 'each section counted once');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('contact: "shake" keeps its own fill, so it stays visible while it wiggles', async () => {
+  const { ctx, page, errors } = await open();
+  await scrollTo(page, 'contact');
+  const st = await page.locator('#contact .shake').evaluate((el) => {
+    const c = getComputedStyle(el);
+    return [c.webkitBackgroundClip || c.backgroundClip, c.backgroundImage];
+  });
+  assert.equal(st[0], 'text');
+  assert.match(st[1], /gradient/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

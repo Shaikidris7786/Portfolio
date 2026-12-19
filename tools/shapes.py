@@ -1,4 +1,5 @@
-"""Model the career poses the brain morphs into, in Blender.
+"""Model the figures the brain morphs into, in Blender: the career poses and
+the How I work agent.
 
 Run headless (after tools/brain.py has written brain-points.bin):
     blender -b --python tools/shapes.py -- <assets_dir> [--render <png_dir>]
@@ -14,6 +15,9 @@ Poses, newest role first (the page lists the roles that way):
     2 Consultant (2024–25): a figure building a block wall, hammer raised,
       with a star above it (the CSSC Star award)
     3 Associate (2022–24): a figure climbing a staircase
+Then, appended (shape slot 5 on the page, after the snow globe at 4):
+    4 How I work: a friendly robot waving at a laptop, and above it the
+      little workflow it runs: person -> decision -> agent
 
 Everything is built directly in three.js axes: x right, y up, z toward the viewer.
 """
@@ -199,6 +203,88 @@ def pose_flag():
     box(V(-1.27, g + 4.45, 0.05), (1.25, 0.8, 0.04), weight=1.6)  # its outline
 
 
+def diamond(c, r, depth=0.14, weight=1.6):
+    """A decision node: a flat rhombus, drawn by its edges."""
+    verts = []
+    for z in (-depth / 2, depth / 2):
+        verts += [(c.x + dx, c.y + dy, c.z + z) for dx, dy in ((r, 0), (0, r), (-r, 0), (0, -r))]
+    edges = [(k, (k + 1) % 4) for k in range(4)] + [(4 + k, 4 + (k + 1) % 4) for k in range(4)] + [(k, k + 4) for k in range(4)]
+    me = bpy.data.meshes.new("Diamond")
+    me.from_pydata(verts, edges, [])
+    ob = bpy.data.objects.new("Diamond", me)
+    bpy.context.collection.objects.link(ob)
+    ob["weight"] = weight
+    ob["edges"] = True
+    return ob
+
+
+def polyline(pts, weight=1.4, closed=False):
+    """Edges through pts: arrows, a smile, lines of code."""
+    n = len(pts)
+    edges = [(k, k + 1) for k in range(n - 1)] + ([(n - 1, 0)] if closed else [])
+    me = bpy.data.meshes.new("Line")
+    me.from_pydata([tuple(p) for p in pts], edges, [])
+    ob = bpy.data.objects.new("Line", me)
+    bpy.context.collection.objects.link(ob)
+    ob["weight"] = weight
+    ob["edges"] = True
+    return ob
+
+
+def arrow(p, q, weight=1.6, head=0.17):
+    """The hand-off from one step to the next."""
+    d = (q - p).normalized()
+    side = V(-d.y, d.x, 0) * head * 0.75
+    polyline([p, q], weight)
+    polyline([q - d * head + side, q, q - d * head - side], weight)
+
+
+def pose_agent():
+    """How I work: a friendly robot at a laptop, waving, and above it the
+    little workflow it runs: a person, a decision, an agent, linked by arrows."""
+    rx = -1.15  # the robot's centre line; it faces the viewer (+z)
+    box(V(rx, 2.2, 0), (1.0, 1.05, 0.6), weight=1.6)  # body, drawn by its edges
+    ball(V(rx, 2.35, 0.3), 0.13, weight=6)  # a light on its chest
+    segment(V(rx, 2.72, 0), V(rx, 2.92, 0), 0.1)  # neck
+    box(V(rx, 3.3, 0), (1.0, 0.76, 0.6), weight=1.6)  # head
+    for x in (-0.22, 0.22):
+        ball(V(rx + x, 3.37, 0.3), 0.1, weight=7)  # eyes
+    polyline([V(rx + 0.2 * math.cos(a), 3.17 + 0.1 * math.sin(a), 0.3) for a in (math.pi * (1.15 + 0.7 * k / 8) for k in range(9))], weight=3)  # smile
+    segment(V(rx, 3.68, 0), V(rx, 3.98, 0), 0.03, weight=3)  # antenna
+    ball(V(rx, 4.05, 0), 0.1, weight=6)
+    for x in (-0.25, 0.25):
+        segment(V(rx + x, 1.62, 0), V(rx + x, 0.2, 0), 0.12)  # legs
+        box(V(rx + x * 1.2, 0.1, 0.08), (0.36, 0.2, 0.45), weight=1.2)  # feet
+    # One arm waves hello; the other works the laptop.
+    segment(V(rx - 0.55, 2.6, 0), V(rx - 0.95, 2.95, 0.05), 0.09)
+    segment(V(rx - 0.95, 2.95, 0.05), V(rx - 0.88, 3.55, 0.1), 0.08)
+    ball(V(rx - 0.88, 3.62, 0.1), 0.13)
+    segment(V(rx + 0.55, 2.6, 0), V(rx + 0.85, 2.15, 0.15), 0.09)
+    segment(V(rx + 0.85, 2.15, 0.15), V(rx + 1.35, 1.97, 0.25), 0.08)
+    ball(V(rx + 1.38, 1.97, 0.25), 0.1)
+    # The desk, and the open laptop on it, its screen toward the viewer.
+    box(V(0.95, 1.85, 0), (2.0, 0.06, 1.0), weight=0.8)
+    for x in (0.05, 1.85):
+        polyline([V(x, 1.82, 0), V(x, 0.0, 0)], weight=1.2)
+    box(V(0.95, 1.92, 0.12), (1.2, 0.05, 0.6), weight=1.2)  # laptop base
+    box(V(0.95, 2.4, -0.2), (1.2, 0.85, 0.05), weight=1.4, rot=(-0.15, 0, 0))  # its screen
+    for k, w in enumerate((0.7, 0.45, 0.6)):  # lines of code on it
+        polyline([V(0.55, 2.62 - k * 0.2, -0.13), V(0.55 + w, 2.62 - k * 0.2, -0.13)], weight=2)
+    # The workflow overhead: person -> decision -> agent.
+    y = 4.45
+    ball(V(-0.25, y + 0.2, 0), 0.16, weight=4)  # person: head
+    polyline([V(-0.25 + 0.3 * math.cos(a), y - 0.32 + 0.32 * math.sin(a), 0) for a in (math.pi * k / 10 for k in range(11))], weight=3, closed=True)  # and shoulders
+    diamond(V(0.9, y, 0), 0.36, weight=2)
+    box(V(2.05, y - 0.02, 0), (0.6, 0.48, 0.12), weight=2)  # agent: a little robot head
+    for x in (-0.13, 0.13):
+        ball(V(2.05 + x, y + 0.02, 0.06), 0.055, weight=8)
+    polyline([V(2.05, y + 0.22, 0), V(2.05, y + 0.42, 0)], weight=3)
+    ball(V(2.05, y + 0.45, 0), 0.05, weight=6)
+    arrow(V(0.12, y, 0), V(0.47, y, 0))
+    arrow(V(1.33, y, 0), V(1.68, y, 0))
+    arrow(V(2.05, y - 0.32, 0), V(1.55, 3.0, 0))  # the agent takes the work to the laptop
+
+
 # Newest role first, each with a turn of the side-on poses toward the viewer.
 POSES = None  # filled in below, once the pose functions exist
 
@@ -319,5 +405,7 @@ def main():
     print(f"shapes: wrote {len(shapes)} poses x {n} points to {ASSETS}")
 
 
-POSES = [(pose_flag, 0.0), (pose_build, -0.2), (pose_climb, -0.25)]
+# Appended after the career poses: the How I work figure (shape slot 5 on the
+# page; slot 4 is the snow globe, built there from the brain's own points).
+POSES = [(pose_flag, 0.0), (pose_build, -0.2), (pose_climb, -0.25), (pose_agent, -0.2)]
 main()

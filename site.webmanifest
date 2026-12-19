@@ -1,0 +1,15 @@
+{
+  "name": "Shaik Idris — I turn customer workflows into AI agents",
+  "short_name": "Shaik Idris",
+  "description": "Shaik Idris turns repetitive customer workflows into AI agents.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#05060a",
+  "background_color": "#05060a",
+  "icons": [
+    { "src": "assets/icons/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "assets/icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
