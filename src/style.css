@@ -313,7 +313,10 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
    holds (main.js sets --pin-top). */
 :root { --hold: 90vh; }
 @supports (height: 1svh) { :root { --hold: 90svh; } }
-.panel.panel--pinned { display: block; padding: 0 0 var(--hold); }
+.panel.panel--pinned { display: block; padding: 0; }
+/* The hold is a spacer, not padding: a sticky box only travels within its
+   section's content box. */
+.panel--pinned::after { content: ''; display: block; height: var(--hold); }
 .pin {
   position: sticky;
   top: var(--pin-top, 0px);
@@ -321,7 +324,7 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   min-height: 100svh;
   display: flex;
   align-items: center;
-  padding: 12vh 7vw;
+  padding: 5vh 7vw; /* centred anyway; a small margin keeps tall cards from overflowing */
 }
 /* Reading meter: a thin line along the card's foot fills while it holds. */
 .panel--pinned .card { position: relative; }
@@ -344,7 +347,6 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
 .js .role-more { grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.5s var(--ease), opacity 0.4s var(--ease); }
 .js .role.is-active .role-more,
 .js .roles:not(:has(.is-active)) .role:first-child .role-more { grid-template-rows: 1fr; opacity: 1; }
-.role-more > span { padding-top: 0.15rem; }
 
 /* Where you are in the roles, and that there is more below. */
 .role-nav {

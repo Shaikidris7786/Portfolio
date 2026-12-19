@@ -1,5 +1,5 @@
 // Wires scroll position to the 3D agent core and reveals the page's content.
-import { KEYFRAMES, scrollProgress, frameAt, snapFrame, GLOBE, cameraWeightsAt, rolePos } from './choreography.js';
+import { KEYFRAMES, scrollProgress, frameAt, snapFrame, GLOBE, cameraWeightsAt, rolePos, WORK_BAND } from './choreography.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sections = KEYFRAMES.map((k) => document.getElementById(k.id));
@@ -7,28 +7,59 @@ const LAST = sections.length - 1;
 const roles = [...document.querySelectorAll('.role')];
 const dots = [...document.querySelectorAll('.dots a')];
 
+// Pinned sections (.panel--pinned): the card holds still for a stretch of
+// scrolling once it arrives. A card taller than the screen pins with its
+// end on screen, so it scrolls until it is all read, then holds.
+const pins = sections.map((s) => s.querySelector(':scope > .pin'));
+function placePins() {
+  for (const p of pins) if (p) p.style.setProperty('--pin-top', `${Math.min(0, innerHeight - p.offsetHeight)}px`);
+}
+placePins();
+addEventListener('resize', placePins);
+addEventListener('load', placePins);
+document.fonts?.ready.then(placePins);
+
+// Where each section starts and where its hold ends (px). While the page is
+// in [top, held] the scene stays on that section's stop.
+function geometry() {
+  const maxScroll = document.documentElement.scrollHeight - innerHeight;
+  const tops = sections.map((s) => s.offsetTop);
+  tops[LAST] = Math.min(tops[LAST], maxScroll);
+  const held = sections.map((s, i) => {
+    const p = pins[i];
+    if (!p || i === LAST) return tops[i];
+    const pinTop = Math.min(0, innerHeight - p.offsetHeight);
+    return Math.min(tops[i + 1], Math.max(tops[i], tops[i] + s.offsetHeight - p.offsetHeight - pinTop));
+  });
+  return { tops, held };
+}
+
+// How far through section i's hold the page is (0..1); -1 if it has none.
+function holdProgress(i, g = geometry()) {
+  if (g.held[i] <= g.tops[i]) return -1;
+  return Math.min(1, Math.max(0, (scrollY - g.tops[i]) / (g.held[i] - g.tops[i])));
+}
+
 // Scroll progress 0..1, piecewise per section so taller sections (phones)
-// still line up with their camera stop.
+// still line up with their camera stop; held stretches count as the stop.
 function progress() {
   const y = scrollY;
-  const tops = sections.map((s) => s.offsetTop);
-  const maxScroll = document.documentElement.scrollHeight - innerHeight;
-  tops[LAST] = Math.min(tops[LAST], maxScroll);
+  const { tops, held } = geometry();
   if (y >= tops[LAST]) return 1;
   for (let i = LAST - 1; i >= 0; i--) {
-    if (y >= tops[i]) return (i + scrollProgress(y - tops[i], tops[i + 1] - tops[i])) / LAST;
+    if (y >= tops[i]) return (i + scrollProgress(y - held[i], tops[i + 1] - held[i])) / LAST;
   }
   return 0;
 }
 
 // Scroll position (px) for a section position: the inverse of progress().
 function scrollYForPos(pos) {
-  const tops = sections.map((s) => s.offsetTop);
-  tops[LAST] = Math.min(tops[LAST], document.documentElement.scrollHeight - innerHeight);
+  const { tops, held } = geometry();
   if (!(pos > 0)) return 0;
   if (pos >= LAST) return tops[LAST];
   const i = Math.floor(pos);
-  return tops[i] + (tops[i + 1] - tops[i]) * (pos - i);
+  if (pos === i) return tops[i];
+  return held[i] + (tops[i + 1] - held[i]) * (pos - i);
 }
 
 function currentFrame() {
@@ -53,7 +84,38 @@ function syncPage(f) {
     dots.forEach((d) => d.classList.toggle('is-active', d.dataset.for === id));
   }
   roles.forEach((r, i) => r.classList.toggle('is-active', f.role === i));
+  syncRoleNav(f);
+  syncReading();
   fadeSections();
+}
+
+// The work card's footer: which role of three, how far along, what's next.
+const roleNav = document.querySelector('.role-nav');
+const roleCount = roleNav?.querySelector('.role-count b');
+const roleNext = roleNav?.querySelector('.role-next');
+const roleRail = roleNav?.querySelector('.role-rail');
+const whens = roles.map((r) => r.querySelector('.when')?.textContent.trim().split(/\s/)[0]);
+let lastRole = null;
+function syncRoleNav(f) {
+  if (!roleNav) return;
+  const pos = progress() * LAST;
+  const r = f.role >= 0 ? f.role : pos > WORK_BAND[1] ? roles.length - 1 : 0;
+  roleRail.style.setProperty('--roles', Math.min(1, Math.max(0, (pos - WORK_BAND[0]) / (WORK_BAND[1] - WORK_BAND[0]))).toFixed(3));
+  if (r === lastRole) return;
+  lastRole = r;
+  roleCount.textContent = r + 1;
+  roleNext.textContent = r < roles.length - 1 ? `Scroll for the ${whens[r + 1]} role` : 'Scroll on: what I delivered';
+}
+
+// Pinned cards: a thin line fills while the card holds.
+function syncReading() {
+  const g = geometry();
+  sections.forEach((s, i) => {
+    if (!pins[i]) return;
+    const card = pins[i].querySelector('.card');
+    const h = holdProgress(i, g);
+    if (card) card.style.setProperty('--read', (h < 0 ? 0 : h).toFixed(3));
+  });
 }
 
 // Each section fades out as its content leaves the top of the screen and in
@@ -62,7 +124,9 @@ const fadeTargets = sections.map((sec) => {
   // The intro's text sits at the bottom of its pinned screen: fade it as soon
   // as the pin lets go.
   if (sec.id === 'hero') return { el: sec.querySelector('.hero-pin'), outAt: [0.95, 0.35], apply: [sec.querySelector('.hero-pin'), document.querySelector('.backdrop-name')] };
-  return { el: sec.querySelector('.card, .reveal'), outAt: [0.62, 0.25], apply: [sec] };
+  // Portrait phones: the scene changes right above the card, so clear it sooner.
+  const phone = innerWidth < 768 && innerHeight > innerWidth;
+  return { el: sec.querySelector('.card, .reveal'), outAt: phone ? [0.85, 0.5] : [0.62, 0.25], apply: [sec] };
 });
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 function fadeSections() {
