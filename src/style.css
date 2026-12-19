@@ -219,7 +219,7 @@ h2 {
   transition: background 0.5s var(--ease);
 }
 .role.is-active::before { background: var(--accent); }
-body[data-section='work'] .role:not(.is-active) { opacity: 0.5; }
+body[data-section='work'] .role:not(.is-active) { opacity: 0.6; }
 
 /* Roles are clickable (main.js jumps the figure to that pose). */
 .role { cursor: pointer; border-radius: 8px; }
@@ -307,6 +307,67 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
 #work { min-height: 280vh; align-items: flex-start; }
 #work .card { position: sticky; top: 12vh; }
 
+/* Every other card holds still for a stretch of scrolling once it arrives
+   (--hold), so it can be read; main.js holds the 3D still for the same
+   stretch. A card taller than the screen scrolls until its end shows, then
+   holds (main.js sets --pin-top). */
+:root { --hold: 90vh; }
+@supports (height: 1svh) { :root { --hold: 90svh; } }
+.panel.panel--pinned { display: block; padding: 0 0 var(--hold); }
+.pin {
+  position: sticky;
+  top: var(--pin-top, 0px);
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  padding: 12vh 7vw;
+}
+/* Reading meter: a thin line along the card's foot fills while it holds. */
+.panel--pinned .card { position: relative; }
+.panel--pinned .card::after {
+  content: '';
+  position: absolute;
+  left: 1.4rem; right: 1.4rem; bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scaleX(var(--read, 0));
+  transform-origin: left;
+  opacity: 0.75;
+}
+
+/* Roles: the one on screen is open, the others fold to date and title, so
+   all three show at once. */
+.role-more { display: grid; grid-template-rows: 1fr; }
+.role-more > span { overflow: hidden; min-height: 0; }
+.js .role-more { grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.5s var(--ease), opacity 0.4s var(--ease); }
+.js .role.is-active .role-more,
+.js .roles:not(:has(.is-active)) .role:first-child .role-more { grid-template-rows: 1fr; opacity: 1; }
+.role-more > span { padding-top: 0.15rem; }
+
+/* Where you are in the roles, and that there is more below. */
+.role-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.role-count { font-variant-numeric: tabular-nums; letter-spacing: 0.08em; white-space: nowrap; }
+.role-count b { color: var(--cyan); }
+.role-rail { flex: 1; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.role-rail i { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--roles, 0)); transform-origin: left; }
+.role-next { white-space: nowrap; display: inline-flex; align-items: center; gap: 0.4rem; }
+.role-next::after { content: '↓'; color: var(--cyan); font-weight: 700; display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  .role-next::after { animation: bob 1.6s var(--ease) infinite; }
+}
+@keyframes bob { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
+
 /* ---------- Section dots ---------- */
 .dots {
   position: fixed;
@@ -368,7 +429,7 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   .projects li > span:not(.when) { font-size: 0.93rem; }
   .edu { font-size: 0.85rem; }
   /* The results card is the tallest: keep it inside a 1280x800 screen. */
-  #results { padding-top: 5vh; padding-bottom: 5vh; }
+  #results .pin { padding-top: 5vh; padding-bottom: 5vh; }
   #results .card { padding: 1.6rem 2rem 1.7rem; }
   #results h2 { margin-bottom: 0.8rem; }
   #results .stats { margin-bottom: 1rem; }
@@ -402,8 +463,10 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   /* Keep the pinned card short: only the role for the figure on screen. */
   #work .lead { display: none; }
   #what .steps span { display: none; } /* step titles only: room for the network above */
-  .js .roles li:not(.is-active) { display: none; }
-  .js .roles:not(:has(.is-active)) li:first-child { display: grid; }
+  :root { --hold: 70svh; }
+  .pin { align-items: flex-end; justify-content: center; padding: 0 4vw 5svh; }
+  .role-nav { margin-top: 0.5rem; padding-top: 0.6rem; font-size: 0.74rem; }
+  .roles .when { font-size: 0.68rem; }
   #work h2 { margin-bottom: 0.4rem; }
   .panel { align-items: flex-end; padding: 0 4vw 5svh; }
   .panel--left, .panel--right { justify-content: center; }
@@ -449,7 +512,8 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
 /* ---------- Phones: landscape (short screens) ---------- */
 @media (orientation: landscape) and (max-height: 500px) {
   #work .card { position: static; } /* taller than the screen: let it scroll */
-  .panel { padding: 5svh 5vw; }
+  .panel, .pin { padding: 5svh 5vw; }
+  :root { --hold: 60svh; }
   .card { width: min(56vw, 480px); padding: 1rem 1.2rem; }
   .eyebrow { font-size: 0.66rem; margin-bottom: 0.4rem; }
   h2 { font-size: 1.2rem; margin-bottom: 0.5rem; }
