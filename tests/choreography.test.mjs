@@ -7,7 +7,7 @@ const T = (pos) => pos / L; // section position → scroll progress
 const finite = (f) => [...f.cam, ...f.target, f.spread].every(Number.isFinite);
 
 test('keyframes follow section order', () => {
-  assert.deepEqual(KEYFRAMES.map(k => k.id), ['hero', 'what', 'work', 'results', 'how', 'contact']);
+  assert.deepEqual(KEYFRAMES.map(k => k.id), ['hero', 'what', 'work', 'results', 'how', 'toolkit', 'contact']);
 });
 
 test('scrollProgress clamps and guards zero range', () => {
@@ -101,11 +101,12 @@ test('each role holds its own pose mid-third', () => {
 
 test('morph and spread never jump as you scroll', () => {
   let prev = weights(frameAt(0).morph), prevS = frameAt(0).spread;
-  for (let i = 1; i <= 4000; i++) {
-    const f = frameAt(i / 4000), w = weights(f.morph);
+  const N = 800 * L; // samples: the same per section, however many sections
+  for (let i = 1; i <= N; i++) {
+    const f = frameAt(i / N), w = weights(f.morph);
     const d = w.reduce((s, v, j) => s + Math.abs(v - prev[j]), 0);
-    assert.ok(d < 0.06, `morph jump ${d} at t=${i / 4000}`);
-    assert.ok(Math.abs(f.spread - prevS) < 0.03, `spread jump at t=${i / 4000}`);
+    assert.ok(d < 0.06, `morph jump ${d} at t=${i / N}`);
+    assert.ok(Math.abs(f.spread - prevS) < 0.03, `spread jump at t=${i / N}`);
     prev = w; prevS = f.spread;
   }
 });
@@ -145,10 +146,11 @@ test('camera holds the work view for all three poses', () => {
 
 test('camera never jumps', () => {
   let prev = frameAt(0).cam;
-  for (let i = 1; i <= 4000; i++) {
-    const c = frameAt(i / 4000).cam;
+  const N = 800 * L;
+  for (let i = 1; i <= N; i++) {
+    const c = frameAt(i / N).cam;
     const d = Math.hypot(c[0] - prev[0], c[1] - prev[1], c[2] - prev[2]);
-    assert.ok(d < 0.15, `camera jump ${d} at t=${i / 4000}`);
+    assert.ok(d < 0.15, `camera jump ${d} at t=${i / N}`);
     prev = c;
   }
 });

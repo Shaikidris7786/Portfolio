@@ -19,6 +19,8 @@ export const KEYFRAMES = [
   // Close-up on a single node: the glowing heart of cluster 0 (see clusterCenters in agentCore).
   // Seen from outside the network, so the rest of it trails off behind.
   { id: 'how',     cam: [6.6, 1.3, -0.8],  target: [3.5, 0, 0],   spread: 1, focus: 0,  glow: 1 },
+  // Toolkit: the brain eased half open, every cluster a set of tools.
+  { id: 'toolkit', cam: [0, 2.6, 11],      target: [0, 0, 0],     spread: 0.4, focus: -1, glow: 0 },
   // Contact: the brain back in its globe, big.
   { id: 'contact', cam: [0, 0.6, 13.5],      target: [0, 0.1, 0],   spread: 0, focus: -1, glow: 0 },
 ];
@@ -27,8 +29,8 @@ const LAST = KEYFRAMES.length - 1;
 
 // Spread (how far the brain is split into clusters), by section position:
 // open for the top view, closed while the career poses and the results show,
-// open again for the close-up, closed for contact.
-const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [3.1, 0], [3.75, 1], [4.25, 1], [4.85, 0], [5, 0]];
+// open again for the close-up, half open for the toolkit, closed for contact.
+const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [3.1, 0], [3.75, 1], [4.25, 1], [4.9, 0.4], [5.35, 0.4], [5.85, 0], [6, 0]];
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : v === Infinity ? 1 : 0);
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -62,7 +64,7 @@ export const GLOBE = 4;
 // bursts out (GLOBE_OPEN). On the contact screen the brain settles back into
 // the globe (GLOBE_CLOSE).
 const GLOBE_OPEN = [0.25, 0.43]; // after the shake peaks; the intro is pinned until about 0.55
-const GLOBE_CLOSE = [4.4, 4.9];
+const GLOBE_CLOSE = [5.4, 5.9];
 const SHAKE_UP = [0.04, 0.12], SHAKE_DOWN = [0.27, 0.36];
 
 function shakeAt(pos) {
@@ -104,7 +106,7 @@ const SIDE = { like: 4, cam: [13.6, 4.6, -2.6], target: [0.5, 0, 0] };
 // through all three. Rising from the front view to the top view, it also
 // backs off in the middle of the move so the opening network never fills
 // the screen.
-const CAMERA = [[0, 0], [0.55, 0], [1, 1, 0.2], [1.9, 2, 0.1], [2.72, 2], [3, 3], [3.5, SIDE], [4, 4], [4.5, SIDE], [5, 5]];
+const CAMERA = [[0, 0], [0.55, 0], [1, 1, 0.2], [1.9, 2, 0.1], [2.72, 2], [3, 3], [3.5, SIDE], [4, 4], [4.5, SIDE], [5, 5], [6, 6]];
 const stopOf = (s) => (typeof s === 'number' ? KEYFRAMES[s] : s);
 const indexOf = (s) => (typeof s === 'number' ? s : s.like);
 // How much each keyframe's camera counts at section position pos.

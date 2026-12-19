@@ -56,12 +56,19 @@ body {
   font-weight: 800;
   line-height: 0.95;
   letter-spacing: 0.03em;
+  filter: drop-shadow(0 0 22px rgba(77, 226, 255, 0.35));
+  user-select: none;
+}
+/* The gradient fill sits on its own inner element: Safari can drop
+   gradient-clipped text that shares an element with a filter whenever
+   something near it repaints (the 3D canvas does, on every mouse move). */
+.name-fill {
   color: transparent;
   background: linear-gradient(90deg, #fff 0%, #dff6ff 35%, var(--cyan) 70%, var(--violet) 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  filter: drop-shadow(0 0 22px rgba(77, 226, 255, 0.35));
-  user-select: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 #scene {
@@ -370,6 +377,39 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
 }
 @keyframes bob { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
 
+/* Toolkit: tools as chips, then certifications and awards. */
+#toolkit h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tools { display: grid; gap: 0.9rem; margin-bottom: 1.2rem; }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chips li {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #dfe4ee;
+  white-space: nowrap;
+}
+.chips .chip--hot { border-color: rgba(77, 226, 255, 0.55); background: rgba(77, 226, 255, 0.08); color: #fff; }
+.creds { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.cred-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
+.cred-list li { display: grid; gap: 0.05rem; padding-left: 0.9rem; position: relative; }
+.cred-list li::before {
+  content: ''; position: absolute; left: 0; top: 0.5rem;
+  width: 0.38rem; height: 0.38rem; border-radius: 50%;
+  background: var(--cyan); box-shadow: 0 0 8px var(--cyan);
+}
+.cred-list--awards li::before { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
+.cred-list b { font-size: 0.92rem; }
+.cred-list span { font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
+
 /* ---------- Section dots ---------- */
 .dots {
   position: fixed;
@@ -475,6 +515,15 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   .hero-pin { padding: 0 4vw 7svh; }
   .panel--center { padding-bottom: 8svh; }
   .dots { display: none; }
+  .tools { gap: 0.6rem; margin-bottom: 0.8rem; }
+  .chips { gap: 0.3rem; }
+  .chips li { padding: 0.2rem 0.55rem; font-size: 0.74rem; }
+  #toolkit h3 { font-size: 0.64rem; margin-bottom: 0.3rem; }
+  .creds { gap: 0.8rem; padding-top: 0.7rem; }
+  .cred-list { gap: 0.4rem; }
+  .cred-list b { font-size: 0.8rem; }
+  .cred-list span { font-size: 0.7rem; }
+  .cred-list--awards span { display: none; }
 
   .backdrop-name > span { font-size: 17vw; padding-top: 7svh; }
   .tagline { font-size: 1.35rem; }
