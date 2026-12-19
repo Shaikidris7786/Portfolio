@@ -107,14 +107,17 @@ test('decodeShapes: header then int16 triples per shape, prefix of each', () => 
   assert.deepEqual([...s[1]], [-1, 0, 0]);
 });
 
-test('shapes: three career poses and the agent, one point per brain point, framed alike', () => {
+test('shapes: three career poses, the agent, the guide and the tools, one point per brain point, framed alike', () => {
   const dv = new DataView(shapesBuf);
-  assert.equal(dv.getUint32(0, true), 4);
+  assert.equal(dv.getUint32(0, true), 6);
   assert.equal(dv.getUint32(4, true), buf.byteLength / 6);
   for (const s of decodeShapes(shapesBuf, 3200)) {
     assert.equal(s.length, 3200 * 3);
     assert.ok(s.every(Number.isFinite));
-    const h = extent(s, 1);
-    assert.ok(h > 4 && h < 4.75, `height ${h}`);
+    // Fitted to the same 4.6 x 4.4 box: as tall as it goes, unless it is
+    // wide (the results guide), then as wide.
+    const h = extent(s, 1), w = Math.max(extent(s, 0), extent(s, 2));
+    assert.ok(h < 4.75 && w < 4.5, `height ${h} width ${w}`);
+    assert.ok(h > 4 || w > 4.2, `height ${h} width ${w}: fills the box one way`);
   }
 });

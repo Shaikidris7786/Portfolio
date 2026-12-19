@@ -14,13 +14,15 @@ export const KEYFRAMES = [
   { id: 'what',    cam: [0.25, 16, 1.01],  target: [0.25, 0, 1],  spread: 1 },
   // Career: the points morph into a figure, one pose per role.
   { id: 'work',    cam: [0, 0.5, 8.6],     target: [0, -0.1, 0],  spread: 0 },
-  // Results at Gainsight: the brain whole again.
-  { id: 'results', cam: [-0.4, 1.2, 12],   target: [0, 0.1, 0],   spread: 0 },
+  // Results at Gainsight: a consultant pointing the way up a rising bar
+  // chart, two customers following his lead. The group is wide, so it sits a
+  // touch further back and right, clear of the wide results card.
+  { id: 'results', cam: [-0.6, 0.6, 10.2], target: [-0.3, 0, 0],  spread: 0 },
   // How I work: the points morph into a friendly robot agent at a laptop,
   // with the little workflow it runs (person → decision → agent) overhead.
   { id: 'how',     cam: [0.2, 0.6, 8.8],   target: [0, 0, 0],     spread: 0 },
-  // Toolkit: the brain eased half open, every cluster a set of tools.
-  { id: 'toolkit', cam: [0, 3, 14],        target: [0, 0.3, 0],   spread: 0.4 },
+  // Toolkit: two meshing gears, a hammer and a wrench.
+  { id: 'toolkit', cam: [0.25, 0.5, 8.8],  target: [0, 0, 0],     spread: 0 },
   // Contact: the brain back in its globe, big.
   { id: 'contact', cam: [0, 0.6, 13.5],    target: [0, 0.1, 0],   spread: 0 },
 ];
@@ -28,9 +30,8 @@ export const KEYFRAMES = [
 const LAST = KEYFRAMES.length - 1;
 
 // Spread (how far the brain is split into clusters), by section position:
-// open for the top view, closed while the career poses, the results and the
-// agent show, half open for the toolkit, closed for contact.
-const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [4.55, 0], [4.9, 0.4], [5.35, 0.4], [5.85, 0], [6, 0]];
+// open for the top view only; every figure after it shows whole.
+const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [6, 0]];
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : v === Infinity ? 1 : 0);
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -58,10 +59,13 @@ function spreadAt(pos) {
 }
 
 // Which shapes show: 0 brain, 1..3 the career poses (newest role first),
-// 4 the snow globe, 5 the agent at its laptop (How I work).
+// 4 the snow globe, 5 the agent at its laptop (How I work), 6 the
+// consultant guiding customers (results), 7 gears and tools (toolkit).
 // Returns { a, b, k }: shape a blended toward shape b by k.
 export const GLOBE = 4;
 export const AGENT = 5;
+export const GUIDE = 6;
+export const TOOLS = 7;
 // The page opens on a snow globe; scrolling shakes it (SHAKE_*) and the brain
 // bursts out (GLOBE_OPEN). On the contact screen the brain settles back into
 // the globe (GLOBE_CLOSE).
@@ -82,21 +86,25 @@ export const WORK_BAND = [2.0, 2.65];
 const [WORK_START, WORK_END] = WORK_BAND;
 const MORPH = 0.3; // each pose morphs into the next over the last 30% of its third
 const MORPH_IN = 1.35; // the brain starts turning into the first pose here
-// How I work: the brain turns into the agent on the way in and is whole again
-// before the toolkit opens it up.
-const AGENT_IN = [3.25, 3.85], AGENT_OUT = [4.15, 4.6];
+// After the roles, one figure flows into the next, each whole while its
+// card is pinned: the last role's climber becomes the consultant guiding
+// customers (results), who becomes the agent (How I work), which becomes the
+// gears and tools (toolkit), which settle into the globe (contact).
+const GUIDE_IN = [WORK_END, 2.92], AGENT_IN = [3.25, 3.85], TOOLS_IN = [4.15, 4.6];
+function blend(a, b, [p0, p1], pos) {
+  const k = smooth(clamp01((pos - p0) / (p1 - p0)));
+  return k >= 1 ? { a: b, b, k: 0 } : { a, b, k };
+}
 function morphAt(pos) {
   if (pos < GLOBE_OPEN[0]) return { a: GLOBE, b: GLOBE, k: 0 };
   if (pos < GLOBE_OPEN[1]) return { a: GLOBE, b: 0, k: smooth((pos - GLOBE_OPEN[0]) / (GLOBE_OPEN[1] - GLOBE_OPEN[0])) };
   if (pos >= GLOBE_CLOSE[1]) return { a: GLOBE, b: GLOBE, k: 0 };
-  if (pos > GLOBE_CLOSE[0]) return { a: 0, b: GLOBE, k: smooth((pos - GLOBE_CLOSE[0]) / (GLOBE_CLOSE[1] - GLOBE_CLOSE[0])) };
-  if (pos >= AGENT_OUT[1]) return { a: 0, b: 0, k: 0 }; // toolkit
-  if (pos > AGENT_OUT[0]) return { a: AGENT, b: 0, k: smooth((pos - AGENT_OUT[0]) / (AGENT_OUT[1] - AGENT_OUT[0])) };
-  if (pos >= AGENT_IN[1]) return { a: AGENT, b: AGENT, k: 0 };
-  if (pos > AGENT_IN[0]) return { a: 0, b: AGENT, k: smooth((pos - AGENT_IN[0]) / (AGENT_IN[1] - AGENT_IN[0])) };
-  if (pos <= 1 || pos >= 3) return { a: 0, b: 0, k: 0 }; // top view, results
+  if (pos > GLOBE_CLOSE[0]) return blend(TOOLS, GLOBE, GLOBE_CLOSE, pos);
+  if (pos > TOOLS_IN[0]) return blend(AGENT, TOOLS, TOOLS_IN, pos);
+  if (pos > AGENT_IN[0]) return blend(GUIDE, AGENT, AGENT_IN, pos);
+  if (pos > GUIDE_IN[0]) return blend(3, GUIDE, GUIDE_IN, pos);
+  if (pos <= 1) return { a: 0, b: 0, k: 0 }; // top view
   if (pos < WORK_START) return { a: 0, b: 1, k: smooth(clamp01((pos - MORPH_IN) / (WORK_START - 0.1 - MORPH_IN))) };
-  if (pos > WORK_END) return { a: 3, b: 0, k: smooth((pos - WORK_END) / (3 - WORK_END)) };
   const u = ((pos - WORK_START) / (WORK_END - WORK_START)) * 3; // 0..3
   const i = Math.min(2, Math.floor(u));
   const f = u - i;
