@@ -558,3 +558,129 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   #contact .links a { padding: 0.5rem 0.95rem; font-size: 0.85rem; }
   #contact .addr { font-size: 0.8rem; }
 }
+
+/* ---------- Top action bar + contact form (dialog) ---------- */
+/* Self-contained block: LinkedIn / Resume pills fixed at the top-right, and
+   the "Send me a message" dialog in the contact section (see src/contact.js). */
+.topbar {
+  position: fixed;
+  top: 20px;
+  right: 28px;
+  z-index: 4;
+  display: flex;
+  gap: 0.55rem;
+}
+.topbar-btn,
+.contact-open,
+.contact-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font: 600 0.88rem/1 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  text-decoration: none;
+  padding: 0.62rem 1.05rem;
+  background: rgba(10, 12, 20, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: border-color 0.3s, background 0.3s, color 0.3s;
+}
+.topbar-btn:hover, .topbar-btn:focus-visible,
+.contact-open:hover, .contact-open:focus-visible,
+.contact-actions button:hover, .contact-actions button:focus-visible {
+  border-color: var(--cyan);
+  background: rgba(77, 226, 255, 0.1);
+  outline: none;
+}
+.topbar-ico { color: var(--cyan); font-weight: 800; }
+
+/* Contact: the button under the links; the form opens as a modal dialog. */
+.contact-cta { margin: -0.6rem 0 1.2rem; }
+.contact-open {
+  font-size: 0.95rem;
+  padding: 0.75rem 1.4rem;
+  color: #fff;
+  border-color: rgba(77, 226, 255, 0.45);
+  background: rgba(77, 226, 255, 0.08);
+}
+.contact-open::before { content: '✉'; color: var(--cyan); font-weight: 400; }
+
+.contact-dialog {
+  width: min(480px, calc(100vw - 2rem));
+  max-height: calc(100svh - 2rem);
+  padding: 0;
+  color: #e6eaf2;
+  background: rgba(8, 10, 18, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  text-align: left;
+  overflow: auto;
+}
+.contact-dialog::backdrop { background: rgba(3, 4, 8, 0.6); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.contact-form { display: grid; gap: 0.85rem; padding: clamp(1.3rem, 3vw, 2rem); margin: 0; }
+.contact-title { margin: 0; font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; }
+.contact-sub { margin: -0.4rem 0 0.2rem; color: #b4bccd; font-size: 0.9rem; }
+.contact-field { display: grid; gap: 0.35rem; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #b4bccd; }
+.contact-field input,
+.contact-field textarea {
+  width: 100%;
+  font: 400 1rem/1.4 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 0.7rem 0.85rem;
+  transition: border-color 0.2s, background 0.2s;
+}
+.contact-field textarea { resize: vertical; min-height: 7.5rem; }
+.contact-field input:focus,
+.contact-field textarea:focus { outline: none; border-color: var(--cyan); background: rgba(77, 226, 255, 0.05); }
+.contact-status { margin: 0; min-height: 1.3em; font-size: 0.9rem; color: #b4bccd; }
+.contact-status:empty { display: none; }
+.contact-status[data-state="sent"] { color: var(--cyan); }
+.contact-status[data-state="error"] { color: #ffb4b4; }
+.contact-status a { color: var(--cyan); }
+.contact-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.2rem; }
+.contact-actions .contact-send {
+  color: #05060a;
+  background: var(--cyan);
+  border-color: var(--cyan);
+  padding-inline: 1.5rem;
+}
+.contact-actions .contact-send:hover,
+.contact-actions .contact-send:focus-visible { background: #8beeff; border-color: #8beeff; }
+.contact-actions .contact-send:disabled { opacity: 0.6; cursor: progress; }
+
+/* Portrait phones: small pills; the name moves down a touch to clear them. */
+@media (max-width: 767px) and (orientation: portrait) {
+  .topbar { top: 8px; right: 10px; gap: 0.4rem; }
+  .topbar-btn { font-size: 0.78rem; padding: 0.4rem 0.72rem; gap: 0.3rem; }
+  /* The centred name starts just under the pills (its text box clears them). */
+  .backdrop-name > span { padding-top: calc(7svh + 8px); }
+  .contact-cta { margin: -0.4rem 0 0.9rem; }
+  .contact-open { font-size: 0.88rem; padding: 0.6rem 1.1rem; }
+  .contact-dialog { width: calc(100vw - 1rem); max-height: calc(100svh - 1rem); border-radius: 16px; }
+  .contact-form { padding: 1.15rem; gap: 0.7rem; }
+  .contact-field textarea { min-height: 6rem; }
+}
+/* Landscape phones: compact pills clear of the small name at the top-left. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .topbar { top: 10px; right: 14px; }
+  .topbar-btn { font-size: 0.78rem; padding: 0.4rem 0.75rem; }
+  .contact-form { gap: 0.55rem; padding: 1rem 1.2rem; }
+  .contact-field textarea { min-height: 4.5rem; }
+}
+/* Short portrait phones (iPhone SE): a smaller button keeps room for the globe. */
+@media (max-width: 767px) and (orientation: portrait) and (max-height: 700px) {
+  .contact-cta { margin: -0.2rem 0 0.6rem; }
+  .contact-open { font-size: 0.82rem; padding: 0.5rem 0.95rem; }
+}

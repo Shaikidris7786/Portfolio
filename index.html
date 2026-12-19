@@ -32,6 +32,11 @@
     <a href="#contact" data-for="contact" aria-label="Contact"></a>
   </nav>
 
+  <header class="topbar">
+    <a class="topbar-btn" href="https://www.linkedin.com/in/shaikidris03" target="_blank" rel="noopener">LinkedIn</a>
+    <a class="topbar-btn topbar-btn--resume" href="assets/Shaik_Idris_Resume.pdf" download="Shaik_Idris_Resume.pdf"><span class="topbar-ico" aria-hidden="true">↓</span>Resume</a>
+  </header>
+
   <main>
     <!-- Tall intro, pinned while the snow globe shakes and the brain comes out. -->
     <section id="hero" class="panel panel--hero">
@@ -148,6 +153,23 @@
           <a href="https://github.com/Shaikidris7786" target="_blank" rel="noopener">GitHub</a>
           <a href="assets/Shaik_Idris_Resume.pdf" download="Shaik_Idris_Resume.pdf">Resume</a>
         </p>
+        <p class="contact-cta"><button class="contact-open" type="button" aria-haspopup="dialog" aria-controls="contact-dialog">Send me a message</button></p>
+        <dialog id="contact-dialog" class="contact-dialog" aria-labelledby="contact-title">
+          <form class="contact-form" name="contact" method="POST" action="/" data-netlify="true" netlify-honeypot="bot-field">
+            <input type="hidden" name="form-name" value="contact">
+            <p class="contact-hp" hidden><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
+            <h3 id="contact-title" class="contact-title">Send me a message</h3>
+            <p class="contact-sub">It lands straight in my inbox. I usually reply within a day or two.</p>
+            <label class="contact-field"><span>Name</span><input name="name" type="text" autocomplete="name" required maxlength="120"></label>
+            <label class="contact-field"><span>Email</span><input name="email" type="email" autocomplete="email" required maxlength="200"></label>
+            <label class="contact-field"><span>Message</span><textarea name="message" rows="5" required maxlength="5000"></textarea></label>
+            <p class="contact-status" role="status" aria-live="polite"></p>
+            <div class="contact-actions">
+              <button class="contact-cancel" type="button">Cancel</button>
+              <button class="contact-send" type="submit">Send</button>
+            </div>
+          </form>
+        </dialog>
         <p class="addr">skidris7786@gmail.com · Hyderabad, India</p>
         <p class="fine">© <span id="year">2026</span> Shaik Idris</p>
       </div>
@@ -155,5 +177,6 @@
   </main>
 
   <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/contact.js"></script>
 </body>
 </html>
