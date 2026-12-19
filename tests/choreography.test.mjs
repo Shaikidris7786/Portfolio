@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEYFRAMES, scrollProgress, frameAt, snapFrame, WORK_BAND, cameraWeightsAt, rolePos } from '../src/choreography.js';
+import { KEYFRAMES, scrollProgress, frameAt, snapFrame, WORK_BAND, cameraWeightsAt, rolePos, GLOBE, AGENT } from '../src/choreography.js';
 
 const L = KEYFRAMES.length - 1;
 const T = (pos) => pos / L; // section position → scroll progress
@@ -47,36 +47,49 @@ test('local progress runs 0..1 inside a section', () => {
   assert.ok(frameAt(T(2)).local >= 0 && frameAt(T(2)).local <= 1);
 });
 
-test('glow wakes only for the close-up section', () => {
-  assert.equal(frameAt(T(4)).glow, 1);
-  assert.equal(frameAt(0).glow, 0);
-  assert.equal(frameAt(T(3)).glow, 0);
-  assert.ok(frameAt(T(3.8)).glow > 0 && frameAt(T(3.8)).glow < 1);
-  assert.equal(snapFrame(T(4.2)).glow, 1);
+// ---- Morph: brain (0) → career poses 1, 2, 3 in the work section → brain
+// → the agent (5) for How I work → brain; the snow globe (4) at both ends.
+const at = (pos) => frameAt(pos / (KEYFRAMES.length - 1));
+const weights = (m) => { const w = [0, 0, 0, 0, 0, 0]; w[m.a] += 1 - m.k; w[m.b] += m.k; return w; };
+const BRAIN = [1, 0, 0, 0, 0, 0], AGENT_ONLY = [0, 0, 0, 0, 0, 1];
+
+test('shape slots: the globe is 4, the agent appended as 5', () => {
+  assert.equal(GLOBE, 4);
+  assert.equal(AGENT, 5);
 });
 
-// ---- Morph: brain (0) → career poses 1, 2, 3 in the work section → brain.
-const at = (pos) => frameAt(pos / (KEYFRAMES.length - 1));
-const GLOBE = 4;
-const weights = (m) => { const w = [0, 0, 0, 0, 0]; w[m.a] += 1 - m.k; w[m.b] += m.k; return w; };
+test('brain between the globe opening and the career poses, for the results and the toolkit', () => {
+  for (const pos of [0.65, 1, 3, 3.2, 4.65, 5, 5.3]) assert.deepEqual(weights(at(pos).morph), BRAIN, `pos ${pos}`);
+});
 
-test('brain between the globe opening and the career poses, and for the close-up', () => {
-  for (const pos of [0.65, 1, 3, 3.5, 4, 4.3]) assert.deepEqual(weights(at(pos).morph), [1, 0, 0, 0, 0], `pos ${pos}`);
+test('How I work: the brain turns into the agent and back', () => {
+  for (const pos of [3.9, 4, 4.1]) assert.deepEqual(weights(at(pos).morph), AGENT_ONLY, `pos ${pos}`);
+  const inn = at(3.5).morph, out = at(4.4).morph;
+  assert.ok(inn.a === 0 && inn.b === AGENT && inn.k > 0 && inn.k < 1, 'morphing in on the way to the stop');
+  assert.ok(out.a === AGENT && out.b === 0 && out.k > 0 && out.k < 1, 'morphing out toward the toolkit');
+});
+
+test('How I work: the agent is whole and seen from the front', () => {
+  for (const pos of [3.5, 3.9, 4, 4.1, 4.4]) assert.equal(at(pos).spread, 0, `pos ${pos}`);
+  const how = KEYFRAMES.find((k) => k.id === 'how');
+  assert.deepEqual(at(4).cam, how.cam);
+  assert.ok(how.cam[2] - how.target[2] > 6, 'looks at it from the front');
+  for (const k of KEYFRAMES) assert.ok(!('glow' in k) && !('focus' in k), `${k.id}: no node close-up any more`);
 });
 
 test('starts and ends as a snow globe', () => {
-  assert.deepEqual(weights(at(0).morph), [0, 0, 0, 0, 1]);
-  assert.deepEqual(weights(at(0.1).morph), [0, 0, 0, 0, 1]);
-  assert.deepEqual(weights(at(L).morph), [0, 0, 0, 0, 1]);
+  assert.deepEqual(weights(at(0).morph), [0, 0, 0, 0, 1, 0]);
+  assert.deepEqual(weights(at(0.1).morph), [0, 0, 0, 0, 1, 0]);
+  assert.deepEqual(weights(at(L).morph), [0, 0, 0, 0, 1, 0]);
 });
 
 test('scrolling shakes the globe, then the brain comes out', () => {
   assert.equal(at(0).shake, 0);
   assert.ok(at(0.25).shake > 0.8, `shake ${at(0.25).shake}`);
-  assert.deepEqual(weights(at(0.22).morph), [0, 0, 0, 0, 1], 'the glass holds until the shake peaks');
+  assert.deepEqual(weights(at(0.22).morph), [0, 0, 0, 0, 1, 0], 'the glass holds until the shake peaks');
   assert.ok(at(0.14).shake > 0.95, 'full shake while the globe is still closed');
   assert.ok(at(0.3).morph.b === 0 && at(0.3).morph.k > 0 && at(0.3).morph.k < 1, 'globe opening into the brain');
-  assert.deepEqual(weights(at(0.45).morph), [1, 0, 0, 0, 0], 'brain out while the intro is still pinned');
+  assert.deepEqual(weights(at(0.45).morph), BRAIN, 'brain out while the intro is still pinned');
   assert.equal(at(0.65).shake, 0);
   assert.equal(at(1).shake, 0);
 });
@@ -91,7 +104,7 @@ test('work band sits where the work card is pinned', () => {
 
 test('each role holds its own pose mid-third', () => {
   for (const r of [0, 1, 2]) {
-    const w = [0, 0, 0, 0, 0]; w[r + 1] = 1;
+    const w = [0, 0, 0, 0, 0, 0]; w[r + 1] = 1;
     assert.deepEqual(weights(at(mid(r)).morph), w, `role ${r}`);
     assert.equal(at(mid(r)).role, r);
   }
@@ -115,24 +128,29 @@ test('poses are whole (not split into clusters) while they show', () => {
   for (const r of [0, 1, 2]) assert.equal(at(mid(r)).spread, 0, `role ${r}`);
   assert.equal(at(1).spread, 1);
   assert.equal(at(3).spread, 0, 'results: the whole brain');
-  assert.equal(at(4).spread, 1);
+  assert.equal(at(4).spread, 0, 'How I work: the whole agent');
+  assert.equal(at(5).spread, 0.4, 'toolkit: half open');
 });
 
 test('reduced motion snaps to the pose for the role', () => {
   const f = snapFrame(T(mid(1)));
-  assert.deepEqual(weights(f.morph), [0, 0, 1, 0, 0]);
+  assert.deepEqual(weights(f.morph), [0, 0, 1, 0, 0, 0]);
   assert.equal(f.spread, 0);
 });
 
 test('reduced motion: snapped frames hold keyframe spread, and the role pose in work', () => {
   assert.equal(snapFrame(T(1.2)).spread, 1);       // top view, fully open
-  assert.equal(snapFrame(T(3.8)).spread, 1);       // close-up
-  assert.deepEqual(weights(snapFrame(T(3.8)).morph), [1, 0, 0, 0, 0]);
+  for (const pos of [3.6, 4, 4.4]) {             // How I work: the agent, whole
+    assert.equal(snapFrame(T(pos)).spread, 0);
+    assert.deepEqual(weights(snapFrame(T(pos)).morph), AGENT_ONLY, `pos ${pos}`);
+  }
   assert.equal(snapFrame(T(3)).spread, 0);         // results: the whole brain
-  assert.deepEqual(weights(snapFrame(T(3)).morph), [1, 0, 0, 0, 0]);
-  assert.deepEqual(weights(snapFrame(T(mid(0))).morph), [0, 1, 0, 0, 0]); // first role
-  assert.deepEqual(weights(snapFrame(0).morph), [0, 0, 0, 0, 1]); // globe at the top
-  assert.deepEqual(weights(snapFrame(1).morph), [0, 0, 0, 0, 1]); // and at contact
+  assert.deepEqual(weights(snapFrame(T(3)).morph), BRAIN);
+  assert.equal(snapFrame(T(5)).spread, 0.4);       // toolkit: half open
+  assert.deepEqual(weights(snapFrame(T(5)).morph), BRAIN);
+  assert.deepEqual(weights(snapFrame(T(mid(0))).morph), [0, 1, 0, 0, 0, 0]); // first role
+  assert.deepEqual(weights(snapFrame(0).morph), [0, 0, 0, 0, 1, 0]); // globe at the top
+  assert.deepEqual(weights(snapFrame(1).morph), [0, 0, 0, 0, 1, 0]); // and at contact
   assert.equal(snapFrame(T(mid(0))).role, 0);
 });
 
@@ -169,19 +187,16 @@ test('cameraWeightsAt: weights sum to 1 and follow the camera timeline', () => {
 
 test('keyframes are object-centred: each stop looks at what it shows', () => {
   for (const k of KEYFRAMES) {
-    if (k.id === 'how') continue; // the close-up looks at its node
     assert.ok(Math.abs(k.target[0]) <= 0.3, `${k.id} target x ${k.target[0]}`);
     assert.ok(Math.abs(k.cam[0] - k.target[0]) <= 0.5, `${k.id} looks sideways`);
   }
-  const how = KEYFRAMES.find((k) => k.id === 'how');
-  assert.deepEqual(how.target, [3.5, 0, 0], 'the close-up aims at the node of cluster 0');
 });
 
 test('rolePos: each role lands mid-third of the work band, showing its pose', () => {
   for (const r of [0, 1, 2]) {
     assert.equal(rolePos(r), mid(r));
     assert.equal(at(rolePos(r)).role, r);
-    const w = [0, 0, 0, 0, 0]; w[r + 1] = 1;
+    const w = [0, 0, 0, 0, 0, 0]; w[r + 1] = 1;
     assert.deepEqual(weights(at(rolePos(r)).morph), w);
   }
   assert.equal(rolePos(-4), rolePos(0));

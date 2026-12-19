@@ -216,7 +216,7 @@ async function start3D() {
   // same outline: keep them soft so they glow beside the text, not glare.
   const core = createAgentCore(THREE, {
     nodeCount, maxEdges: small ? 2000 : 5000, reducedMotion, pixelRatio: pixelRatio(), nodes, mesh, shapes: nodes ? shapes : null,
-    poseGlow: small ? 1.4 : 0.8, focusGlow: small ? 0.6 : 0.4,
+    poseGlow: small ? 1.4 : 0.8,
   });
   scene.add(core.group);
 
@@ -271,6 +271,9 @@ async function start3D() {
   // The contact globe's size (world units): glass top to base bottom, and width.
   const GLOBE_H = 4.65, GLOBE_MID = 0.175, GLOBE_W = 4.3;
   const sayLine = document.querySelector('#contact .say');
+  // The How I work agent (tools/shapes.py fits it to 4.6 x 4.4, centred).
+  const AGENT_H = 4.6, AGENT_W = 4.4, HOW = KEYFRAMES.findIndex((k) => k.id === 'how');
+  const howCard = document.querySelector('#how .card');
   const phoneCam = new THREE.Vector3(), phoneTarget = new THREE.Vector3();
   const { MathUtils } = THREE;
   // Where the camera wants to be for frame f.
@@ -298,6 +301,22 @@ async function start3D() {
     // Short landscape phones: shrink the scene so text below it stays clear.
     const fit = Math.max(1, (isPortraitPhone() ? PHONE_FIT : 0.95) / camera.aspect, innerHeight < 500 ? 1.45 : 1);
     if (fit > 1) wantCam.sub(wantTarget).multiplyScalar(fit).add(wantTarget);
+    // How I work on a phone: the agent stands whole between the top bar and
+    // the card, as big as fits.
+    const h = isPortraitPhone() ? cameraWeightsAt(progress() * LAST)[HOW] : 0;
+    if (h > 0 && howCard) {
+      // Where the card's top sits once it is pinned (not where it is now, as
+      // it scrolls in), so the framing holds still through the move.
+      const pin = howCard.closest('.pin');
+      const cardTop = pin ? Math.min(0, innerHeight - pin.offsetHeight) + howCard.getBoundingClientRect().top - pin.getBoundingClientRect().top : innerHeight / 2;
+      const top = 0.075, bottom = Math.min(0.75, Math.max(0.3, cardTop / innerHeight));
+      const margin = 0.025, L = Math.max(0, lift);
+      const tan = Math.tan(MathUtils.degToRad(camera.fov / 2));
+      const H = Math.max(AGENT_H / (bottom - top - 2 * margin), (AGENT_W * 1.1) / camera.aspect); // visible height, world units
+      const ty = -(0.5 - L - (top + bottom) / 2) * H;
+      wantTarget.lerp(phoneTarget.set(0, ty, 0), h);
+      wantCam.lerp(phoneCam.set(0, ty, H / (2 * tan)), h);
+    }
     // Contact on a phone: fill the space above the text with the globe, as
     // big as fits, whatever the screen's shape.
     const c = isPortraitPhone() ? cameraWeightsAt(progress() * LAST)[LAST] : 0;

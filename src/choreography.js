@@ -9,28 +9,28 @@
 // portrait phones), so a stop never has to aim beside its card.
 export const KEYFRAMES = [
   // Front view: the snow globe, then the whole core.
-  { id: 'hero',    cam: [0, 0.3, 11],      target: [0, -0.05, 0], spread: 0, focus: -1, glow: 0 },
+  { id: 'hero',    cam: [0, 0.3, 11],      target: [0, -0.05, 0], spread: 0 },
   // Top view: the core opens into a network (aimed at the middle of the clusters).
-  { id: 'what',    cam: [0.25, 16, 1.01],  target: [0.25, 0, 1],  spread: 1, focus: -1, glow: 0 },
+  { id: 'what',    cam: [0.25, 16, 1.01],  target: [0.25, 0, 1],  spread: 1 },
   // Career: the points morph into a figure, one pose per role.
-  { id: 'work',    cam: [0, 0.5, 8.6],     target: [0, -0.1, 0],  spread: 0, focus: -1, glow: 0 },
+  { id: 'work',    cam: [0, 0.5, 8.6],     target: [0, -0.1, 0],  spread: 0 },
   // Results at Gainsight: the brain whole again.
-  { id: 'results', cam: [-0.4, 1.2, 12],   target: [0, 0.1, 0],   spread: 0, focus: -1, glow: 0 },
-  // Close-up on a single node: the glowing heart of cluster 0 (see clusterCenters in agentCore).
-  // Seen from outside the network, so the rest of it trails off behind.
-  { id: 'how',     cam: [6.6, 1.3, -0.8],  target: [3.5, 0, 0],   spread: 1, focus: 0,  glow: 1 },
+  { id: 'results', cam: [-0.4, 1.2, 12],   target: [0, 0.1, 0],   spread: 0 },
+  // How I work: the points morph into a friendly robot agent at a laptop,
+  // with the little workflow it runs (person → decision → agent) overhead.
+  { id: 'how',     cam: [0.2, 0.6, 8.8],   target: [0, 0, 0],     spread: 0 },
   // Toolkit: the brain eased half open, every cluster a set of tools.
-  { id: 'toolkit', cam: [0, 3, 14],        target: [0, 0.3, 0],     spread: 0.4, focus: -1, glow: 0 },
+  { id: 'toolkit', cam: [0, 3, 14],        target: [0, 0.3, 0],   spread: 0.4 },
   // Contact: the brain back in its globe, big.
-  { id: 'contact', cam: [0, 0.6, 13.5],      target: [0, 0.1, 0],   spread: 0, focus: -1, glow: 0 },
+  { id: 'contact', cam: [0, 0.6, 13.5],    target: [0, 0.1, 0],   spread: 0 },
 ];
 
 const LAST = KEYFRAMES.length - 1;
 
 // Spread (how far the brain is split into clusters), by section position:
-// open for the top view, closed while the career poses and the results show,
-// open again for the close-up, half open for the toolkit, closed for contact.
-const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [3.1, 0], [3.75, 1], [4.25, 1], [4.9, 0.4], [5.35, 0.4], [5.85, 0], [6, 0]];
+// open for the top view, closed while the career poses, the results and the
+// agent show, half open for the toolkit, closed for contact.
+const SPREAD = [[0, 0], [0.62, 0], [1, 1], [1.85, 0], [4.55, 0], [4.9, 0.4], [5.35, 0.4], [5.85, 0], [6, 0]];
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : v === Infinity ? 1 : 0);
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -57,9 +57,11 @@ function spreadAt(pos) {
   return 0;
 }
 
-// Which shapes show: 0 brain, 1..3 the career poses (oldest role first),
-// 4 the snow globe. Returns { a, b, k }: shape a blended toward shape b by k.
+// Which shapes show: 0 brain, 1..3 the career poses (newest role first),
+// 4 the snow globe, 5 the agent at its laptop (How I work).
+// Returns { a, b, k }: shape a blended toward shape b by k.
 export const GLOBE = 4;
+export const AGENT = 5;
 // The page opens on a snow globe; scrolling shakes it (SHAKE_*) and the brain
 // bursts out (GLOBE_OPEN). On the contact screen the brain settles back into
 // the globe (GLOBE_CLOSE).
@@ -80,12 +82,19 @@ export const WORK_BAND = [2.0, 2.65];
 const [WORK_START, WORK_END] = WORK_BAND;
 const MORPH = 0.3; // each pose morphs into the next over the last 30% of its third
 const MORPH_IN = 1.35; // the brain starts turning into the first pose here
+// How I work: the brain turns into the agent on the way in and is whole again
+// before the toolkit opens it up.
+const AGENT_IN = [3.25, 3.85], AGENT_OUT = [4.15, 4.6];
 function morphAt(pos) {
   if (pos < GLOBE_OPEN[0]) return { a: GLOBE, b: GLOBE, k: 0 };
   if (pos < GLOBE_OPEN[1]) return { a: GLOBE, b: 0, k: smooth((pos - GLOBE_OPEN[0]) / (GLOBE_OPEN[1] - GLOBE_OPEN[0])) };
   if (pos >= GLOBE_CLOSE[1]) return { a: GLOBE, b: GLOBE, k: 0 };
   if (pos > GLOBE_CLOSE[0]) return { a: 0, b: GLOBE, k: smooth((pos - GLOBE_CLOSE[0]) / (GLOBE_CLOSE[1] - GLOBE_CLOSE[0])) };
-  if (pos <= 1 || pos >= 3) return { a: 0, b: 0, k: 0 }; // results, close-up
+  if (pos >= AGENT_OUT[1]) return { a: 0, b: 0, k: 0 }; // toolkit
+  if (pos > AGENT_OUT[0]) return { a: AGENT, b: 0, k: smooth((pos - AGENT_OUT[0]) / (AGENT_OUT[1] - AGENT_OUT[0])) };
+  if (pos >= AGENT_IN[1]) return { a: AGENT, b: AGENT, k: 0 };
+  if (pos > AGENT_IN[0]) return { a: 0, b: AGENT, k: smooth((pos - AGENT_IN[0]) / (AGENT_IN[1] - AGENT_IN[0])) };
+  if (pos <= 1 || pos >= 3) return { a: 0, b: 0, k: 0 }; // top view, results
   if (pos < WORK_START) return { a: 0, b: 1, k: smooth(clamp01((pos - MORPH_IN) / (WORK_START - 0.1 - MORPH_IN))) };
   if (pos > WORK_END) return { a: 3, b: 0, k: smooth((pos - WORK_END) / (3 - WORK_END)) };
   const u = ((pos - WORK_START) / (WORK_END - WORK_START)) * 3; // 0..3
@@ -95,20 +104,12 @@ function morphAt(pos) {
   return { a: i + 1, b: i + 1, k: 0 };
 }
 
-// A waypoint between the results and the close-up: far back, looking along
-// the close-up's line of sight, so the network lines up behind the node
-// before the camera moves in (and on the way back out). `like` is the
-// keyframe it counts as in cameraWeightsAt.
-const SIDE = { like: 4, cam: [13.6, 4.6, -2.6], target: [0.5, 0, 0] };
-
-// Camera timeline: [section position, keyframe index or waypoint, pull-back].
+// Camera timeline: [section position, keyframe index, pull-back].
 // The camera reaches the work view before the first pose shows and holds it
 // through all three. Rising from the front view to the top view, it also
 // backs off in the middle of the move so the opening network never fills
 // the screen.
-const CAMERA = [[0, 0], [0.55, 0], [1, 1, 0.2], [1.9, 2, 0.1], [2.72, 2], [3, 3], [3.5, SIDE], [4, 4], [4.5, SIDE], [5, 5], [6, 6]];
-const stopOf = (s) => (typeof s === 'number' ? KEYFRAMES[s] : s);
-const indexOf = (s) => (typeof s === 'number' ? s : s.like);
+const CAMERA = [[0, 0], [0.55, 0], [1, 1, 0.2], [1.9, 2, 0.1], [2.72, 2], [3, 3], [4, 4], [5, 5], [6, 6]];
 // How much each keyframe's camera counts at section position pos.
 export function cameraWeightsAt(pos) {
   const w = new Array(KEYFRAMES.length).fill(0);
@@ -117,7 +118,7 @@ export function cameraWeightsAt(pos) {
     const [p0, k0] = CAMERA[i - 1], [p1, k1] = CAMERA[i];
     if (pos <= p1) {
       const k = smooth(clamp01((pos - p0) / (p1 - p0)));
-      w[indexOf(k0)] += 1 - k; w[indexOf(k1)] += k;
+      w[k0] += 1 - k; w[k1] += k;
       return w;
     }
   }
@@ -151,7 +152,7 @@ function blendStops(a, b, k, back = 0) {
 function cameraAt(pos) {
   for (let i = 1; i < CAMERA.length; i++) {
     const [p0, k0] = CAMERA[i - 1], [p1, k1, back] = CAMERA[i];
-    if (pos <= p1) return blendStops(stopOf(k0), stopOf(k1), smooth(clamp01((pos - p0) / (p1 - p0))), back);
+    if (pos <= p1) return blendStops(KEYFRAMES[k0], KEYFRAMES[k1], smooth(clamp01((pos - p0) / (p1 - p0))), back);
   }
   return { cam: [...KEYFRAMES[LAST].cam], target: [...KEYFRAMES[LAST].target] };
 }
@@ -171,7 +172,7 @@ function roleAt(pos) {
 function keyframeFrame(i, t) {
   const k = KEYFRAMES[i];
   const pos = t * LAST;
-  return { cam: [...k.cam], target: [...k.target], spread: spreadAt(pos), glow: k.glow, focus: k.focus, section: i, local: localProgress(t, i), morph: morphAt(pos), role: roleAt(pos), shake: shakeAt(pos) };
+  return { cam: [...k.cam], target: [...k.target], spread: spreadAt(pos), section: i, local: localProgress(t, i), morph: morphAt(pos), role: roleAt(pos), shake: shakeAt(pos) };
 }
 
 export function frameAt(t) {
@@ -181,14 +182,10 @@ export function frameAt(t) {
   const k = smooth(pos - i);
   if (k === 0) return keyframeFrame(i, t);
   if (k === 1) return keyframeFrame(i + 1, t);
-  const a = KEYFRAMES[i];
-  const b = KEYFRAMES[i + 1];
   const section = Math.round(pos);
   return {
     ...cameraAt(pos),
     spread: spreadAt(pos),
-    glow: a.glow + (b.glow - a.glow) * k,
-    focus: KEYFRAMES[section].focus,
     section,
     local: localProgress(t, section),
     morph: morphAt(pos),

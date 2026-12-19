@@ -1,7 +1,7 @@
 // The "agent core": a glowing sphere of connected nodes — a brain made of
 // agents. As the page scrolls, `frame.spread` opens the sphere into three
-// clusters (the "other peaks"), `frame.focus` lights one cluster up and
-// `frame.glow` wakes the single node the close-up camera looks at.
+// clusters (the "other peaks"), and `frame.morph` turns the points into the
+// snow globe, the career poses or the agent at its laptop.
 //
 // generateNodes / buildEdges / clusterCenters are pure and unit-tested.
 
@@ -240,7 +240,7 @@ function glowMaterial(THREE, pixelRatio, maxSize = 22) {
   });
 }
 
-// Career poses (tools/shapes.py): uint32 shapeCount, uint32 pointCount, then
+// Career poses and the How I work agent (tools/shapes.py): uint32 shapeCount, uint32 pointCount, then
 // per shape pointCount int16 triples / 8000. Returns each shape's first
 // `count` points; point i matches point i of brain-points.bin.
 export function decodeShapes(buffer, count) {
@@ -369,8 +369,7 @@ export function makeSphere(radius, wSeg, hSeg) {
 
 // poseGlow: brightness of the career figures relative to the brain (1.4 =
 // a little brighter; below 1 = softer, for dense desktop figures).
-// focusGlow: how much the close-up's cluster lights up.
-export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, reducedMotion = false, pixelRatio = 1, nodes = null, mesh = null, shapes = null, poseGlow = 1.4, focusGlow = 0.6 } = {}) {
+export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, reducedMotion = false, pixelRatio = 1, nodes = null, mesh = null, shapes = null, poseGlow = 1.4 } = {}) {
   const rand = mulberry32(42);
   // The Blender-modelled brain when it loaded; the generated one otherwise.
   const base = nodes && nodes.length >= 9 ? nodes : generateNodes(nodeCount, 7);
@@ -379,14 +378,15 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
   const centers = clusterCenters();
   const edges = buildEdges(base, 0.21, maxEdges);
 
-  // Shape slots: 0 the brain, 1..3 the career poses, 4 the snow globe.
+  // Shape slots: 0 the brain, 1..3 the career poses, 4 the snow globe,
+  // 5 the agent at its laptop (the fourth shape in shapes.bin).
   const poses = (shapes || []).filter((sh) => sh.length === base.length);
   const globe = makeGlobe(base);
   const GLOBE = 4;
   const globeLive = new Float32Array(nodeCount * 3); // the globe with its snow moving
-  const shapeList = [base, poses[0] ?? null, poses[1] ?? null, poses[2] ?? null, globeLive];
+  const shapeList = [base, poses[0] ?? null, poses[1] ?? null, poses[2] ?? null, globeLive, poses[3] ?? null];
   const cur = new Float32Array(nodeCount * 3); // the blended shape this frame
-  const weights = [1, 0, 0, 0, 0];
+  const weights = [1, 0, 0, 0, 0, 0];
   const snowPhase = new Float32Array(nodeCount);
   for (let i = 0; i < nodeCount; i++) snowPhase[i] = rand() * Math.PI * 2;
   let snowSpin = 0;
@@ -489,16 +489,6 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
   }));
   group.add(base3d);
 
-  // The single node the close-up camera looks at.
-  const heartGeo = new THREE.BufferGeometry();
-  heartGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(centers[0]), 3));
-  heartGeo.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array([0.6, 0.95, 1]), 3));
-  heartGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array([0]), 1));
-  const heart = new THREE.Points(heartGeo, glowMaterial(THREE, pixelRatio, 220));
-  heart.frustumCulled = false;
-  group.add(heart);
-
-  const focusLevel = [0, 0, 0];
   let lastTime = 0;
 
   // Shake: a tap scatters every node along its own random direction, then
@@ -558,7 +548,7 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     weights.fill(0);
     weights[m.a] += 1 - m.k;
     weights[m.b] += m.k;
-    for (let k = 1; k <= 3; k++) if (!shapeList[k] && weights[k]) { weights[0] += weights[k]; weights[k] = 0; }
+    for (let k = 1; k < shapeList.length; k++) if (!shapeList[k] && weights[k]) { weights[0] += weights[k]; weights[k] = 0; }
     const brainW = weights[0], globeW = weights[GLOBE], solidW = brainW + globeW;
     const figureGlow = 1 + 0.4 * globeW + (poseGlow - 1) * (1 - solidW);
     // The brain swings around a three-quarter view; the poses mostly face you.
@@ -566,11 +556,6 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
     const angle = reducedMotion ? 0.45 * solidW : solidW * (0.45 + swing * 0.75) + (1 - solidW) * swing * 0.18;
     const ca = Math.cos(angle), sa = Math.sin(angle);
     const s = frame.spread;
-
-    for (let k = 0; k < 3; k++) {
-      const want = frame.focus === k ? 1 : 0;
-      focusLevel[k] += (want - focusLevel[k]) * Math.min(1, dt * 4);
-    }
 
     for (let i = 0; i < nodeCount; i++) {
       const j = i * 3;
@@ -583,7 +568,7 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
       pos[j + 1] = cur[j + 1] + (c[1] + cur[j + 1] * ls - cur[j + 1]) * s;
       pos[j + 2] = bz + (c[2] + bz * ls - bz) * s;
       // The globe shines a little brighter than the brain; the career figures by poseGlow.
-      let boost = (g === -1 ? 0.75 : 0.7 + focusLevel[g] * focusGlow - (frame.focus >= 0 && frame.focus !== g ? 0.3 : 0)) * (1 - (frame.glow ?? 0) * 0.45) * figureGlow;
+      const boost = (g === -1 ? 0.75 : 0.7) * figureGlow;
       col[j] = baseColor[j] * boost;
       col[j + 1] = baseColor[j + 1] * boost;
       col[j + 2] = baseColor[j + 2] * boost;
@@ -634,7 +619,7 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
       const dx = pos[a * 3] - pos[b * 3], dy = pos[a * 3 + 1] - pos[b * 3 + 1], dz = pos[a * 3 + 2] - pos[b * 3 + 2];
       const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const stretch = len < 0.3 ? 1 : len > 0.55 ? 0 : (0.55 - len) / 0.25;
-      const bright = stretch * (same ? 0.24 : 0.24 * (1 - s)) * (same && groups[a] >= 0 ? 1 + focusLevel[groups[a]] * focusGlow * 2.5 : 1);
+      const bright = stretch * (same ? 0.24 : 0.24 * (1 - s));
       for (let q = 0; q < 3; q++) {
         edgePos[e * 6 + q] = pos[a * 3 + q];
         edgePos[e * 6 + 3 + q] = pos[b * 3 + q];
@@ -663,15 +648,10 @@ export function createAgentCore(THREE, { nodeCount = 3200, maxEdges = 5000, redu
       for (let q = 0; q < 3; q++) pulsePos[p * 3 + q] = pos[a * 3 + q] + (pos[b * 3 + q] - pos[a * 3 + q]) * P.t;
     }
     if (pulseCount) pulseGeo.attributes.position.needsUpdate = true;
-
-    const glow = frame.glow ?? 0;
-    const beat = reducedMotion ? 1 : 1 + Math.sin(time * 2.4) * 0.15;
-    heartGeo.attributes.aSize.array[0] = glow * 9 * beat;
-    heartGeo.attributes.aSize.needsUpdate = true;
   }
 
   function setPixelRatio(pr) {
-    for (const m of [points.material, pulsePoints.material, heart.material]) m.uniforms.uPixelRatio.value = pr;
+    for (const m of [points.material, pulsePoints.material]) m.uniforms.uPixelRatio.value = pr;
   }
 
   return { group, update, setPixelRatio, shake, shakeLevel, shapeCount: shapeList.filter(Boolean).length, morphWeights: () => [...weights], centers: () => centers.map((c) => [...c]) };

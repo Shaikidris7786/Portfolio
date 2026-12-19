@@ -107,9 +107,9 @@ test('decodeShapes: header then int16 triples per shape, prefix of each', () => 
   assert.deepEqual([...s[1]], [-1, 0, 0]);
 });
 
-test('career poses: three, one point per brain point, framed alike', () => {
+test('shapes: three career poses and the agent, one point per brain point, framed alike', () => {
   const dv = new DataView(shapesBuf);
-  assert.equal(dv.getUint32(0, true), 3);
+  assert.equal(dv.getUint32(0, true), 4);
   assert.equal(dv.getUint32(4, true), buf.byteLength / 6);
   for (const s of decodeShapes(shapesBuf, 3200)) {
     assert.equal(s.length, 3200 * 3);

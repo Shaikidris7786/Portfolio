@@ -60,7 +60,7 @@ test('buildEdges connects only near nodes and respects the cap', () => {
   }
 });
 
-test('three cluster centres, first matches the work/how camera target', () => {
+test('three cluster centres the opened brain splits into', () => {
   const c = clusterCenters();
   assert.equal(c.length, 3);
   assert.deepEqual(c[0], [3.5, 0, 0]);
