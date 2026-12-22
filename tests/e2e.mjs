@@ -558,32 +558,58 @@ await check('projects: led by People Unification, framed as work inside the $3.5
   await ctx.close();
 });
 
-await check('dark mode: starts light, toggles, is remembered, and turns the shake to chocolate', async () => {
+const bgOf = (page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number));
+const modeOf = (page) => page.evaluate(() => document.documentElement.dataset.mode);
+
+await check('theme: starts on auto and follows the device, live', async () => {
   const { ctx, page, errors } = await open({ colorScheme: 'dark' });
   await waitShake(page);
-  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number));
-  const theme = () => page.locator('meta[name="theme-color"]').getAttribute('content');
-  const btn = page.locator('.theme-btn');
-  assert.ok((await bg())[0] > 240, 'did not start light');
-  assert.equal(await btn.getAttribute('aria-pressed'), 'false');
-  assert.equal(await page.evaluate(() => window.__portfolio.shake.flavour()), 'strawberry');
-  await btn.focus();
-  await page.keyboard.press('Enter');
-  const [r, g, b] = await bg();
+  assert.equal(await modeOf(page), 'auto');
+  const [r, g, b] = await bgOf(page);
   assert.ok(r < 50 && r >= b, `dark background ${[r, g, b]}`);
-  assert.equal(await btn.getAttribute('aria-pressed'), 'true');
   assert.equal(await page.evaluate(() => window.__portfolio.shake.flavour()), 'chocolate');
-  const darkMeta = await theme();
-  assert.notEqual(darkMeta, '#fdfbf7');
-  await page.reload();
-  await waitShake(page);
-  assert.ok((await bg())[0] < 50, 'choice forgotten on reload');
-  assert.equal(await btn.getAttribute('aria-pressed'), 'true');
-  assert.equal(await theme(), darkMeta);
-  assert.equal(await page.evaluate(() => window.__portfolio.shake.flavour()), 'chocolate');
-  await btn.click();
-  assert.ok((await bg())[0] > 240, 'did not go back to light');
+  assert.notEqual(await page.locator('meta[name="theme-color"]').getAttribute('content'), '#fdfbf7');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForFunction(() => !document.documentElement.dataset.theme);
+  assert.ok((await bgOf(page))[0] > 240, 'did not follow the device to light');
+  assert.equal(await page.evaluate(() => window.__portfolio.shake.flavour()), 'strawberry');
+  assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'), '#fdfbf7');
   assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+for (const [device, order] of [['light', ['dark', 'light', 'auto']], ['dark', ['light', 'dark', 'auto']]]) {
+  await check(`theme: on a ${device} device the button goes ${order.join(' → ')}, and is remembered`, async () => {
+    const { ctx, page, errors } = await open({ colorScheme: device });
+    const btn = page.locator('.theme-btn');
+    await btn.focus();
+    for (const mode of order) {
+      await page.keyboard.press('Enter');
+      const dark = (mode === 'auto' ? device : mode) === 'dark';
+      const look = async (when) => {
+        assert.equal(await modeOf(page), mode, `${mode} ${when}`);
+        assert.equal((await bgOf(page))[0] < 50, dark, `${mode} ${when}: wrong colours`);
+        assert.match(await btn.getAttribute('aria-label'), new RegExp(mode, 'i'));
+      };
+      await look('after click');
+      assert.match(await page.locator('.theme-tip').innerText(), new RegExp(mode, 'i'));
+      await page.reload();
+      await page.waitForFunction(() => window.__portfolio?.ready);
+      await look('after reload');
+      await btn.focus();
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}
+
+await check('theme: a chosen mode ignores the device', async () => {
+  const { ctx, page } = await open({ colorScheme: 'light' });
+  await page.locator('.theme-btn').click(); // dark
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForTimeout(100);
+  assert.ok((await bgOf(page))[0] < 50, 'device overrode the choice');
   await ctx.close();
 });
 

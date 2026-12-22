@@ -1,20 +1,39 @@
 // Page behaviour for Shaik's site. Small on purpose: the page works without it.
 window.__portfolio = window.__portfolio || {};
 
-// ---------- Dark mode ----------
-// Light unless the reader picks dark; the choice is remembered (index.html
-// restores it before first paint).
+// ---------- Theme: auto, light or dark ----------
+// Auto follows the device. index.html sets the theme before first paint; the
+// button steps through the three, starting with whichever looks different.
+const root = document.documentElement;
 const themeBtn = document.querySelector('.theme-btn');
-const isDark = () => document.documentElement.dataset.theme === 'dark';
-themeBtn?.setAttribute('aria-pressed', String(isDark()));
-themeBtn?.addEventListener('click', () => {
-  const dark = !isDark();
-  if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
-  themeBtn.setAttribute('aria-pressed', String(dark));
+const themeTip = document.querySelector('.theme-tip');
+const deviceDark = matchMedia('(prefers-color-scheme: dark)');
+const THEME_NAMES = { auto: 'Auto, matches your device', light: 'Light', dark: 'Dark' };
+const isDark = () => root.dataset.theme === 'dark';
+function applyTheme(mode) {
+  const dark = mode === 'dark' || (mode === 'auto' && deviceDark.matches);
+  root.dataset.mode = mode;
+  if (dark) root.dataset.theme = 'dark'; else delete root.dataset.theme;
   document.querySelector('meta[name="theme-color"]').content = dark ? '#1c1613' : '#fdfbf7';
+  themeBtn.setAttribute('aria-label', `Theme: ${THEME_NAMES[mode]}`);
+  themeBtn.title = `Theme: ${THEME_NAMES[mode]}`;
   window.__portfolio.shake?.setDark(dark);
-  try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* private mode: lasts for this visit */ }
-});
+}
+if (themeBtn) {
+  let tipTimer;
+  applyTheme(root.dataset.mode || 'auto');
+  deviceDark.addEventListener('change', () => { if (root.dataset.mode === 'auto') applyTheme('auto'); });
+  themeBtn.addEventListener('click', () => {
+    const order = deviceDark.matches ? ['auto', 'light', 'dark'] : ['auto', 'dark', 'light'];
+    const mode = order[(order.indexOf(root.dataset.mode) + 1) % 3];
+    applyTheme(mode);
+    themeTip.textContent = THEME_NAMES[mode];
+    themeTip.classList.add('is-on');
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => themeTip.classList.remove('is-on'), 1600);
+    try { localStorage.setItem('theme', mode); } catch { /* storage blocked: lasts for this visit */ }
+  });
+}
 
 // ---------- Say "Shaik" ----------
 const sayBtn = document.querySelector('.say-btn');
