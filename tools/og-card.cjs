@@ -1,6 +1,6 @@
 // Renders the link-preview card: assets/og-card.png (1200x630).
-// 1. Serves the repo, loads the site at 1280x800 and screenshots the hero globe.
-// 2. Loads tools/og-card.html, drops the globe in, screenshots the card.
+// 1. Serves the repo, loads the site and screenshots the 3D milkshake alone.
+// 2. Loads tools/og-card.html, drops the milkshake in, screenshots the card.
 // Usage: node tools/og-card.cjs   (needs Playwright + Chromium; Python PIL optional for optimising)
 const http = require('http');
 const fs = require('fs');
@@ -25,24 +25,26 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}/`;
-  const browser = await chromium.launch();
+  // Fonts come from Google Fonts: go through the proxy when there is one.
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+  const browser = await chromium.launch(proxy ? { proxy: { server: proxy, bypass: '127.0.0.1' } } : {});
 
-  // 1. The globe, alone: hide the page's text so only the 3D scene is left.
+  // 1. The milkshake, alone: hide everything around it, transparent background.
   const site = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   await site.goto(base);
-  await site.waitForFunction(() => window.__portfolio, null, { timeout: 30000 });
-  await site.addStyleTag({ content: '.backdrop-name, .topbar, .dots, main { visibility: hidden !important; }' });
-  await site.waitForTimeout(3500); // let the globe settle and the snow fall
-  const globe = await site.screenshot({ clip: { x: 660, y: 120, width: 520, height: 520 } });
+  await site.waitForFunction(() => window.__portfolio?.shake, null, { timeout: 30000 });
+  await site.addStyleTag({ content: 'body { background: transparent !important; } body * { visibility: hidden !important; } #shake-slot, #shake-slot * { visibility: visible !important; }' });
+  await site.waitForTimeout(600);
+  const shake = await site.locator('#shake-slot').screenshot({ omitBackground: true });
   await site.close();
 
   // 2. The card.
   const card = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   await card.goto(base + 'tools/og-card.html');
   await card.evaluate(async (src) => {
-    document.getElementById('globe').style.backgroundImage = `url(${src})`;
+    document.getElementById('shake').style.backgroundImage = `url(${src})`;
     await document.fonts.ready;
-  }, `data:image/png;base64,${globe.toString('base64')}`);
+  }, `data:image/png;base64,${shake.toString('base64')}`);
   await card.waitForTimeout(300);
   await card.screenshot({ path: OUT });
   await browser.close();

@@ -1,0 +1,35 @@
+.games { width: min(400px, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); padding: 0.9rem 1rem 1rem; overflow: auto; border: 1.5px solid var(--ink); border-radius: 16px; background: var(--paper); color: var(--ink); box-shadow: 6px 6px 0 var(--pink-2); }
+.games::backdrop { background: rgba(31, 26, 23, 0.45); }
+.games [hidden] { display: none !important; }
+.games header { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.6rem; }
+.games h2 { flex: 1; margin: 0; font-size: 1.35rem; }
+.games p { margin: 0; }
+.game-score { font: 600 1rem var(--sans); font-variant-numeric: tabular-nums; }
+.game-close { flex: none; width: 2.2rem; height: 2.2rem; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--card); color: var(--ink); font-size: 0.95rem; cursor: pointer; }
+.game-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
+.game-pick { position: relative; display: grid; gap: 0.15rem; align-content: start; padding: 0.7rem 0.75rem; text-align: left; border: 1.5px solid var(--ink); border-radius: 12px; background: var(--card); color: var(--ink); font: 400 0.85rem/1.35 var(--sans); box-shadow: 3px 3px 0 var(--mint); cursor: pointer; }
+.game-pick:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--mint); }
+.game-pick svg { width: 2.2rem; height: 2.2rem; fill: none; stroke: var(--cocoa); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.game-pick b { font: 650 1.02rem/1.2 var(--serif); }
+.game-pick span { color: var(--ink-2); }
+.game-pick small { position: absolute; top: 0.7rem; right: 0.75rem; color: var(--ink-2); font-size: 0.78rem; }
+.game-pick--any { grid-column: 1 / -1; padding: 0.65rem; text-align: center; background: var(--ink); color: var(--paper); box-shadow: 3px 3px 0 var(--pink); }
+.game-stage { position: relative; display: grid; place-items: center; }
+.game-stage canvas { display: block; width: min(100%, calc((100dvh - 9.5rem) * 0.75)); aspect-ratio: 3 / 4; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); outline: none; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.game-hint { min-height: 2.7em; margin-top: 0.5rem !important; text-align: center; font: 500 0.92rem/1.35 var(--sans); color: var(--ink-2); display: grid; place-items: center; }
+.game-over { position: absolute; display: grid; justify-items: center; gap: 0.35rem; width: min(92%, 310px); padding: 1rem 0.9rem; text-align: center; border: 1.5px solid var(--ink); border-radius: 14px; background: var(--paper); }
+.game-why { font: 600 1.35rem/1.15 var(--hand); color: var(--cocoa); }
+.game-total { font: 700 1.9rem/1.1 var(--serif); }
+.game-best { color: var(--ink-2); font-size: 0.9rem; }
+.game-over .btn { margin: 0.4rem 0 0.2rem; white-space: normal; }
+.game-again, .game-all { padding: 0.4rem 0.6rem; border: 0; background: none; color: var(--ink); font: 600 0.9rem var(--sans); text-decoration: underline; text-decoration-color: var(--pink); text-underline-offset: 4px; cursor: pointer; }
+/* Phones held sideways: everything a little shorter. */
+@media (max-height: 480px) {
+  .games { width: min(620px, calc(100vw - 1rem)); padding: 0.5rem 0.8rem; }
+  .games header { margin-bottom: 0.35rem; }
+  .game-menu { grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+  .game-hint { min-height: 1.4em; margin-top: 0.3rem !important; }
+  .game-stage canvas { width: calc((100dvh - 7rem) * 0.75); }
+  .game-over { padding: 0.5rem 0.8rem; gap: 0.1rem; }
+  .game-total { font-size: 1.3rem; }
+}

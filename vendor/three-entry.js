@@ -1,9 +1,9 @@
 // Re-exports only what the site uses so esbuild can tree-shake Three.js.
 // Regenerate vendor/three.min.js with `npm run vendor`.
 export {
-  Mesh, DoubleSide,
-  WebGLRenderer, Scene, PerspectiveCamera, Group, Color, Fog,
-  BufferGeometry, BufferAttribute, Points, PointsMaterial,
-  LineSegments, LineBasicMaterial, ShaderMaterial, AdditiveBlending,
-  Vector3, MathUtils, CanvasTexture, Sprite, SpriteMaterial,
+  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, InstancedMesh, Object3D, Color,
+  CylinderGeometry, SphereGeometry, TorusGeometry, CapsuleGeometry,
+  MeshToonMaterial, MeshBasicMaterial, DataTexture, CanvasTexture,
+  RedFormat, NearestFilter, BackSide, SRGBColorSpace,
+  AmbientLight, DirectionalLight,
 } from 'three';

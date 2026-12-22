@@ -1,15 +1,28 @@
 {
-  "name": "Shaik Idris — I turn customer workflows into AI agents",
+  "name": "Shaik Idris — Forward Deployed Engineer, Whatfix",
   "short_name": "Shaik Idris",
-  "description": "Shaik Idris turns repetitive customer workflows into AI agents.",
+  "description": "Shaik (as in milkshake) Idris: Forward Deployed Engineer at Whatfix. Before that, four years on complex enterprise accounts at Gainsight.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "theme_color": "#05060a",
-  "background_color": "#05060a",
+  "theme_color": "#fdfbf7",
+  "background_color": "#fdfbf7",
   "icons": [
-    { "src": "assets/icons/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
-    { "src": "assets/icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    {
+      "src": "assets/icons/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "assets/icons/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ]
 }
