@@ -113,7 +113,7 @@
             (function () {
               var btn = document.querySelector('.say-btn'), audio = document.getElementById('say-audio');
               var on = function (v) { return function () { btn.classList.toggle('is-on', v); }; };
-              audio.onplaying = on(true); audio.onended = audio.onpause = on(false);
+              audio.onplaying = function () { on(true)(); dispatchEvent(new Event('say-shake')); }; audio.onended = audio.onpause = on(false);
               btn.onclick = function () {
                 audio.currentTime = 0;
                 var p = audio.play();

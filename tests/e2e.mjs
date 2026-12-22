@@ -849,6 +849,17 @@ await check('play a game: a clear button beside the milkshake opens the games', 
     await ctx.close();
   }
 });
+await check('speaker: the milkshake and the word shake along', async () => {
+  const { ctx, page, errors } = await open();
+  await waitShake(page);
+  await page.waitForFunction(() => window.__portfolio.shake.level() < 0.01);
+  await page.locator('.say-btn').click();
+  await page.waitForFunction(() => window.__portfolio.shake.level() > 0.05, null, { timeout: 2000 });
+  assert.ok(await page.locator('.say-btn.is-on').count(), 'word is marked as shaking');
+  assert.equal(await page.locator('dialog.games[open]').count(), 0, 'no game opens');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
 await check('speaker: plays a real recording, ready before anything else loads', async () => {
   for (const opts of [{}, PHONE]) {
     // Even with the page's scripts blocked and no built-in voice, it speaks.

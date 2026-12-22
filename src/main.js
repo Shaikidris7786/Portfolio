@@ -153,6 +153,7 @@ async function mount3D() {
 }
 if (slot) {
   slot.addEventListener('click', (e) => { if (!slot.classList.contains('has-3d')) { shakeIt(); playGames(); } });
+  addEventListener('say-shake', () => setTimeout(() => shakeIt(), 200)); // in time with the voice
   const playBtn = document.querySelector('.play-btn');
   playBtn.addEventListener('click', () => { shakeIt(); playGames(playBtn); });
   for (const el of [slot, playBtn]) for (const type of ['pointerdown', 'focus', 'pointerenter']) el.addEventListener(type, () => loadGames().catch(() => {}), { once: true });

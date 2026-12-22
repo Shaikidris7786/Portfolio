@@ -124,6 +124,8 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 .ipa { font-family: Georgia, serif; }
 .say-btn { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--card); color: var(--ink); cursor: pointer; }
 .say-btn.is-on { background: var(--pink-2); }
+@media (prefers-reduced-motion: no-preference) { .say:has(.is-on) em { display: inline-block; animation: say-shake 0.12s linear 0.2s 6 alternate; } }
+@keyframes say-shake { from { transform: translateX(-3px) rotate(-5deg); } to { transform: translateX(3px) rotate(5deg) scale(1.12); } }
 .say-btn:hover { background: var(--mint-2); }
 .pitch { font: 600 clamp(1.4rem, 2.6vw, 1.9rem)/1.25 var(--serif); margin-bottom: 1rem; max-width: 22ch; }
 .role { color: var(--ink-2); }
