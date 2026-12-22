@@ -148,7 +148,17 @@ if (slot) {
     if (e.target.closest?.('input, textarea, select, [contenteditable], dialog')) return;
     shakeIt();
   });
-  const start = () => (window.requestIdleCallback ? requestIdleCallback(mount3D, { timeout: 1200 }) : setTimeout(mount3D, 200));
+  // Lazy: the 3D code (the page's only big download) waits until the page has
+  // loaded and the milkshake is on, or nearly on, the screen.
+  const near = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    near.disconnect();
+    idle();
+  }, { rootMargin: '200px' });
+  // A link to a section glides down past the hero first; let that finish.
+  const gliding = location.hash.length > 1 && location.hash !== '#top';
+  const start = () => setTimeout(() => near.observe(slot), gliding ? 1500 : 0);
+  const idle = () => (window.requestIdleCallback ? requestIdleCallback(mount3D, { timeout: 1200 }) : setTimeout(mount3D, 200));
   if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
 }
 

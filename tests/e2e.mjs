@@ -549,6 +549,7 @@ await check('projects: led by People Unification, framed as work inside the $3.5
   assert.doesNotMatch(text, /by hand|small tools/i);
   const titles = await page.locator('.card-built h3').allInnerTexts();
   assert.match(titles[0], /People Unification/);
+  assert.match(await page.locator('.card-built').first().innerText(), /300,000 duplicate contacts/);
   for (const want of [/Red account/i, /orchestration/i, /use cases/i, /Bulk API/, /Contact data/, /training data/, /briefing/]) {
     assert.ok(titles.some((t) => want.test(t)), `no project card for ${want}`);
   }
@@ -667,6 +668,23 @@ for (const [label, opts] of [['320px', devices['iPhone SE']], ['360px', NARROW]]
     await ctx.close();
   });
 }
+
+await check('lazy: the 3D code only downloads once the milkshake is on screen', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  const got = [];
+  page.on('request', (r) => { if (/three\.min|milkshake\.js/.test(r.url())) got.push(r.url()); });
+  await page.goto(`${URL_}#contact`);
+  await page.waitForFunction(() => window.__portfolio?.ready);
+  await page.waitForTimeout(2500);
+  assert.deepEqual(got, [], 'downloaded while off screen');
+  await scrollTo(page, 'top');
+  await waitShake(page);
+  assert.equal(got.length, 2);
+  assert.equal(await page.locator('#shake-slot canvas').count(), 1);
+  await ctx.close();
+});
 
 await browser.close();
 server.close();
