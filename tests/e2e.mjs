@@ -59,7 +59,7 @@ async function check(name, fn) {
 const PHONE = devices['iPhone 13'];
 const NARROW = { viewport: { width: 360, height: 740 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true };
 
-for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE], ['360px phone', NARROW]]) {
+for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE], ['360px phone', NARROW], ['iPhone SE (320×568)', devices['iPhone SE']]]) {
   await check(`${label}: first screen has name, pronunciation, current role and buttons`, async () => {
     const { ctx, page, errors } = await open(opts);
     const text = await page.locator('#top').innerText();

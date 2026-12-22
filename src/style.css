@@ -73,7 +73,7 @@ a { color: inherit; }
   display: inline-flex; align-items: center; gap: 0.4rem;
   padding: 0.65rem 1.15rem; border-radius: 999px;
   background: var(--ink); color: var(--paper); border: 1.5px solid var(--ink);
-  font: 600 0.95rem var(--sans); text-decoration: none; cursor: pointer;
+  font: 600 0.95rem var(--sans); text-decoration: none; cursor: pointer; white-space: nowrap;
   box-shadow: 3px 3px 0 var(--pink);
   transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
@@ -259,4 +259,20 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
   .actions { gap: 0.5rem; margin-top: 0.9rem; }
   .btn { padding: 0.55rem 0.95rem; font-size: 0.9rem; }
   .shake-slot { width: 120px; }
+}
+/* Short phones (e.g. 320×568): keep name, role and buttons on the first screen. */
+@media (max-width: 860px) and (max-height: 700px) {
+  .shake-slot { width: 92px; }
+  .polaroid { width: 64px; padding: 5px 5px 14px; }
+  .polaroid .initials { font-size: 1.3rem; }
+  .note--shake { font-size: 1rem; }
+  .hero h1 { font-size: 2.2rem; }
+  .role { font-size: 0.92rem; }
+  .pitch { font-size: 1.15rem; }
+  main > section.hero { padding-top: 0.8rem; }
+  .actions { margin-top: 0.6rem; }
+}
+@media (max-width: 340px) {
+  .actions .btn { padding: 0.5rem 0.6rem; font-size: 0.82rem; }
+  .actions { gap: 0.4rem; }
 }
