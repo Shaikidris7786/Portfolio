@@ -1,0 +1,210 @@
+// A toon-shaded 3D milkshake for the hero: flat colours and ink outlines so it
+// sits on the page like the doodles do. Drag to spin it; tap, Enter or "s" to
+// shake it, which throws sprinkles. Three.js is passed in (lazy-loaded by main.js).
+
+const INK = 0x1f1a17;
+const SHAKE_FOR = 1.2; // seconds a shake lasts
+
+// Shake offset (radians) at time t for a shake that started at `start`:
+// a quick decaying wobble, exactly 0 outside [start, start + SHAKE_FOR].
+export function wobble(t, start) {
+  const dt = t - start;
+  if (!(dt >= 0) || dt > SHAKE_FOR) return 0;
+  return 0.35 * Math.exp(-5 * dt) * Math.sin(dt * 28);
+}
+
+// One sprinkle a step further: gravity on y, moved by its velocity, a bit older.
+export function sprinkleStep(s, dt) {
+  const v = [s.v[0], s.v[1] - 9 * dt, s.v[2]];
+  return { p: s.p.map((x, i) => x + s.v[i] * dt), v, life: s.life - dt };
+}
+
+export async function mountMilkshake(container, { THREE, reducedMotion = false }) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'shake-canvas';
+  canvas.setAttribute('aria-hidden', 'true');
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 3 / 4, 0.1, 50);
+  camera.position.set(0, 1.1, 11.6);
+  camera.lookAt(0, 0.6, 0);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+  sun.position.set(3, 5, 6);
+  scene.add(sun);
+
+  // Three flat bands of light, like colouring with markers.
+  const ramp = new THREE.DataTexture(new Uint8Array([110, 190, 255]), 3, 1, THREE.RedFormat);
+  ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
+  ramp.needsUpdate = true;
+  const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...extra });
+  const outlineMat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+  const disposables = [ramp, outlineMat];
+
+  const shake = new THREE.Group(); // wobbles when shaken
+  const spin = new THREE.Group();  // turns with dragging and idles
+  spin.add(shake);
+  scene.add(spin);
+
+  // A mesh plus a slightly larger back-face copy in ink: the outline.
+  function part(geo, mat, { x = 0, y = 0, z = 0, rx = 0, rz = 0, line = 0.045 } = {}) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, 0, rz);
+    const o = new THREE.Mesh(geo, outlineMat);
+    o.scale.setScalar(1 + line);
+    m.add(o);
+    shake.add(m);
+    disposables.push(geo, mat);
+    return m;
+  }
+
+  // Cup: strawberry shake in a tapered glass, a pale rim band near the top.
+  part(new THREE.CylinderGeometry(1.05, 0.78, 2.7, 40), toon(0xf4a3ba), { y: -0.35, line: 0.035 });
+  part(new THREE.CylinderGeometry(1.07, 1.04, 0.22, 40), toon(0xfdf2f5), { y: 0.82, line: 0.05 });
+  // Whipped cream: three soft rings and a dollop.
+  const cream = toon(0xfffaf3);
+  part(new THREE.TorusGeometry(0.88, 0.32, 16, 40), cream, { y: 1.12, rx: Math.PI / 2 });
+  part(new THREE.TorusGeometry(0.62, 0.28, 16, 36), cream, { y: 1.5, rx: Math.PI / 2 });
+  part(new THREE.SphereGeometry(0.42, 24, 16), cream, { y: 1.86 });
+  // Cherry and stem.
+  part(new THREE.SphereGeometry(0.24, 20, 14), toon(0xd8435e), { x: 0.05, y: 2.34, line: 0.08 });
+  part(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 6), toon(0x6b4a3a), { x: 0.16, y: 2.68, rz: -0.45, line: 0.4 });
+  // Striped straw, leaning out of the cream.
+  const stripes = document.createElement('canvas');
+  stripes.width = 8; stripes.height = 64;
+  const g = stripes.getContext('2d');
+  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#e9789a'; g.fillRect(0, i * 8, 8, 8); }
+  const strawTex = new THREE.CanvasTexture(stripes);
+  strawTex.colorSpace = THREE.SRGBColorSpace;
+  disposables.push(strawTex);
+  part(new THREE.CylinderGeometry(0.1, 0.1, 2.6, 16), toon(0xffffff, { map: strawTex }), { x: 0.55, y: 2.0, rz: -0.38, line: 0.12 });
+
+  // Sprinkles: one instanced mesh, coloured per sprinkle, hidden until a shake.
+  const N = 40;
+  const sprinkleGeo = new THREE.CapsuleGeometry(0.055, 0.22, 4, 8);
+  const sprinkleMat = toon(0xffffff);
+  const sprinkles = new THREE.InstancedMesh(sprinkleGeo, sprinkleMat, N);
+  const palette = [0xe9789a, 0x9fd8c2, 0x6b4a3a, 0xf2c14e].map((c) => new THREE.Color(c));
+  const dummy = new THREE.Object3D();
+  let flying = [];
+  for (let i = 0; i < N; i++) {
+    sprinkles.setColorAt(i, palette[i % palette.length]);
+    dummy.scale.setScalar(0); dummy.updateMatrix();
+    sprinkles.setMatrixAt(i, dummy.matrix);
+  }
+  scene.add(sprinkles);
+  disposables.push(sprinkleGeo, sprinkleMat);
+
+  container.prepend(canvas);
+  container.classList.add('has-3d');
+
+  // ---------- Size ----------
+  function resize() {
+    const w = container.clientWidth, h = container.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    wake();
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(container);
+
+  // ---------- Motion ----------
+  const clock = () => performance.now() / 1000;
+  let shakeStart = -10, angle = -0.5, dragging = false, last = clock(), raf = 0, onScreen = true;
+
+  function level() {
+    const dt = clock() - shakeStart;
+    return dt >= 0 && dt < SHAKE_FOR ? Math.exp(-3 * dt) : 0;
+  }
+
+  function doShake(withSprinkles = true) {
+    shakeStart = clock();
+    if (withSprinkles) {
+      flying = Array.from({ length: N }, () => ({
+        p: [(Math.random() - 0.5) * 0.6, 2.1, (Math.random() - 0.5) * 0.6],
+        v: [(Math.random() - 0.5) * 3.2, 2.5 + Math.random() * 2.5, (Math.random() - 0.5) * 3.2],
+        life: SHAKE_FOR,
+        r: [Math.random() * 3, Math.random() * 3],
+      }));
+    }
+    wake();
+  }
+
+  function frame() {
+    raf = 0;
+    const now = clock(), dt = Math.min(0.05, now - last);
+    last = now;
+    if (!reducedMotion && !dragging) angle += dt * 0.35;
+    spin.rotation.y = angle;
+    spin.position.y = reducedMotion ? 0 : Math.sin(now * 1.6) * 0.06;
+    const w = wobble(now, shakeStart);
+    shake.rotation.z = w;
+    shake.rotation.x = w * 0.4;
+    flying = flying.map((s) => ({ ...sprinkleStep(s, dt), r: s.r })).filter((s) => s.life > 0);
+    for (let i = 0; i < N; i++) {
+      const s = flying[i];
+      if (s) { dummy.position.fromArray(s.p); dummy.rotation.set(s.r[0], s.r[1], now * 4); dummy.scale.setScalar(Math.min(1, s.life * 3)); }
+      else dummy.scale.setScalar(0);
+      dummy.updateMatrix();
+      sprinkles.setMatrixAt(i, dummy.matrix);
+    }
+    sprinkles.instanceMatrix.needsUpdate = true;
+    renderer.render(scene, camera);
+    // Keep going while something moves; otherwise sleep until woken.
+    if (onScreen && !document.hidden && (!reducedMotion || dragging || level() > 0 || flying.length)) wake();
+  }
+  function wake() { if (!raf) raf = requestAnimationFrame(frame); }
+
+  // Pause when scrolled away or the tab is hidden; a small wobble the first
+  // time it comes back into view.
+  let leftOnce = false, welcomed = false;
+  const io = new IntersectionObserver(([e]) => {
+    onScreen = e.isIntersecting;
+    if (!onScreen) leftOnce = true;
+    else { if (leftOnce && !welcomed && !reducedMotion) { welcomed = true; doShake(false); } wake(); }
+  });
+  io.observe(container);
+  const onVis = () => { if (!document.hidden) wake(); };
+  document.addEventListener('visibilitychange', onVis);
+
+  // ---------- Input: drag to spin, tap to shake ----------
+  let downX = 0, lastX = 0, moved = 0;
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true; downX = lastX = e.clientX; moved = 0;
+    canvas.setPointerCapture?.(e.pointerId);
+    wake();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    angle += (e.clientX - lastX) * 0.012;
+    moved = Math.max(moved, Math.abs(e.clientX - downX));
+    lastX = e.clientX;
+    wake();
+  });
+  const end = () => { if (dragging && moved < 6) doShake(); dragging = false; };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+  resize();
+  frame();
+
+  return {
+    shake: () => doShake(),
+    level,
+    dispose() {
+      cancelAnimationFrame(raf);
+      ro.disconnect(); io.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+      for (const d of disposables) d.dispose();
+      renderer.dispose();
+      canvas.remove();
+      container.classList.remove('has-3d');
+    },
+  };
+}

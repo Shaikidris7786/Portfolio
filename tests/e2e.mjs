@@ -406,6 +406,90 @@ await check('page stays short with details closed', async () => {
   await ctx.close();
 });
 
+async function waitShake(page) {
+  await page.waitForFunction(() => window.__portfolio?.shake || window.__portfolio?.shakeFallback, null, { timeout: 20000 });
+}
+
+for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE]]) {
+  await check(`${label}: the 3D milkshake renders in the hero`, async () => {
+    const { ctx, page, errors } = await open(opts);
+    await waitShake(page);
+    const c = await page.locator('#shake-slot canvas').boundingBox();
+    const hero = await page.locator('#top').boundingBox();
+    assert.ok(c && c.width > 50 && c.height > 50, `canvas ${JSON.stringify(c)}`);
+    assert.ok(c.y >= hero.y - 1 && c.y + c.height <= hero.y + hero.height + 1, 'canvas outside the hero');
+    assert.equal(await page.locator('svg.shake-doodle').isVisible(), false, 'doodle still showing');
+    const vh = await page.evaluate(() => innerHeight);
+    const btn = await page.locator('#top a[download]').boundingBox();
+    assert.ok(btn.y + btn.height <= vh, 'resume button pushed off the first screen');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}
+
+await check('tap the milkshake to shake it', async () => {
+  const { ctx, page, errors } = await open();
+  await waitShake(page);
+  await page.locator('#shake-slot canvas').click();
+  await page.waitForTimeout(80);
+  assert.ok(await page.evaluate(() => window.__portfolio.shake.level()) > 0, 'not shaking');
+  await page.waitForFunction(() => window.__portfolio.shake.level() === 0, null, { timeout: 1500 });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('keyboard: Enter on the milkshake shakes it', async () => {
+  const { ctx, page, errors } = await open();
+  await waitShake(page);
+  const slot = page.locator('#shake-slot');
+  assert.equal(await slot.getAttribute('role'), 'button');
+  assert.equal(await slot.getAttribute('tabindex'), '0');
+  assert.match(await slot.getAttribute('aria-label'), /shake/i);
+  await slot.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(80);
+  assert.ok(await page.evaluate(() => window.__portfolio.shake.level()) > 0, 'Enter did not shake');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+for (const [label, setup] of [
+  ['no WebGL', (page) => page.addInitScript(() => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(type) ? null : orig.call(this, type, ...rest); };
+  })],
+  ['three.js blocked', (page) => page.route('**/vendor/three.min.js', (r) => r.abort())],
+]) {
+  await check(`${label}: the drawn milkshake stands in`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await setup(page);
+    await page.goto(URL_);
+    await waitShake(page);
+    assert.equal(await page.locator('#shake-slot canvas').count(), 0, 'canvas present');
+    assert.ok(await page.locator('svg.shake-doodle').isVisible(), 'doodle hidden');
+    assert.equal(await page.evaluate(() => window.__portfolio.shakeFallback), true);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}
+
+await check('reduced motion: the milkshake holds still', async () => {
+  const { ctx, page, errors } = await open({ reducedMotion: 'reduce' });
+  await waitShake(page);
+  await page.mouse.move(5, 790);
+  await page.waitForTimeout(500);
+  const a = await page.locator('#shake-slot').screenshot();
+  await page.waitForTimeout(800);
+  const b = await page.locator('#shake-slot').screenshot();
+  assert.ok(a.equals(b), 'milkshake moved on its own');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');

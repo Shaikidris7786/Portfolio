@@ -76,5 +76,42 @@ if (!reduced && matchMedia('(hover: hover) and (pointer: fine)').matches) {
   }
 }
 
+// ---------- The milkshake ----------
+// The drawn one is in the page from the start; the 3D one replaces it once
+// the page has loaded, if this browser can do WebGL.
+const slot = document.getElementById('shake-slot');
+let shakeIt = () => {
+  slot.classList.remove('is-shaking'); void slot.offsetWidth; slot.classList.add('is-shaking');
+};
+function hasWebGL() {
+  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); }
+  catch { return false; }
+}
+async function mount3D() {
+  if (!slot) return;
+  try {
+    if (!hasWebGL()) throw new Error('no WebGL');
+    const [THREE, { mountMilkshake }] = await Promise.all([import('../vendor/three.min.js'), import('./milkshake.js')]);
+    const shake = await mountMilkshake(slot, { THREE, reducedMotion: reduced });
+    shakeIt = () => shake.shake();
+    window.__portfolio.shake = shake;
+  } catch {
+    window.__portfolio.shakeFallback = true;
+  }
+}
+if (slot) {
+  slot.addEventListener('click', (e) => { if (!slot.classList.contains('has-3d')) shakeIt(); });
+  slot.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); shakeIt(); }
+  });
+  addEventListener('keydown', (e) => {
+    if (e.key !== 's' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable], dialog')) return;
+    shakeIt();
+  });
+  const start = () => (window.requestIdleCallback ? requestIdleCallback(mount3D, { timeout: 1200 }) : setTimeout(mount3D, 200));
+  if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
+}
+
 document.getElementById('year').textContent = new Date().getFullYear();
 window.__portfolio.ready = true;
