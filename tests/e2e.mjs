@@ -1,6 +1,7 @@
 // Smoke tests in a real browser. Serves the repo on a free port, drives the
 // page with Playwright (preinstalled).
 // Usage: node tests/e2e.mjs [screenshotDir]
+// SHARD=1/3 runs every third check, so parts can run side by side.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join, extname, resolve } from 'node:path';
@@ -51,7 +52,12 @@ async function scrollTo(page, id) {
   await page.waitForTimeout(400);
 }
 
+const [SHARD, SHARDS] = (process.env.SHARD || '1/1').split('/').map(Number);
+let seen = 0, ran = 0;
+
 async function check(name, fn) {
+  if (seen++ % SHARDS !== SHARD - 1) return;
+  ran++;
   try { await fn(); console.log(`ok - ${name}`); }
   catch (e) { failures++; console.log(`not ok - ${name}\n  ${e.message.split('\n').join('\n  ')}`); }
 }
@@ -504,6 +510,7 @@ await check('no JavaScript on a phone: chapter links still reachable', async () 
   const { ctx, page } = await open({ ...NARROW, javaScriptEnabled: false });
   assert.ok(await page.locator('#chapters a[href="#work"]').isVisible(), 'chapter links hidden');
   assert.equal(await page.locator('.now-chapter').isVisible(), false, 'dead menu button showing');
+  assert.equal(await page.locator('.theme-btn').isVisible(), false, 'dead theme button showing');
   await ctx.close();
 });
 
@@ -549,7 +556,92 @@ await check('projects: led by People Unification, framed as work inside the $3.5
   await ctx.close();
 });
 
+await check('dark mode: starts light, toggles, is remembered, and turns the shake to chocolate', async () => {
+  const { ctx, page, errors } = await open({ colorScheme: 'dark' });
+  await waitShake(page);
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number));
+  const theme = () => page.locator('meta[name="theme-color"]').getAttribute('content');
+  const btn = page.locator('.theme-btn');
+  assert.ok((await bg())[0] > 240, 'did not start light');
+  assert.equal(await btn.getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.evaluate(() => window.__portfolio.shake.flavour()), 'strawberry');
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  const [r, g, b] = await bg();
+  assert.ok(r < 50 && r >= b, `dark background ${[r, g, b]}`);
+  assert.equal(await btn.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => window.__portfolio.shake.flavour()), 'chocolate');
+  const darkMeta = await theme();
+  assert.notEqual(darkMeta, '#fdfbf7');
+  await page.reload();
+  await waitShake(page);
+  assert.ok((await bg())[0] < 50, 'choice forgotten on reload');
+  assert.equal(await btn.getAttribute('aria-pressed'), 'true');
+  assert.equal(await theme(), darkMeta);
+  assert.equal(await page.evaluate(() => window.__portfolio.shake.flavour()), 'chocolate');
+  await btn.click();
+  assert.ok((await bg())[0] > 240, 'did not go back to light');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('dark mode: text is readable everywhere', async () => {
+  const { ctx, page } = await open({ reducedMotion: 'reduce' });
+  await page.locator('.theme-btn').click();
+  await page.evaluate(() => document.querySelectorAll('details.job').forEach((d) => { d.open = true; }));
+  await page.locator('.contact-open').click();
+  await page.waitForTimeout(400);
+  const bad = await page.evaluate(() => {
+    const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const rgba = (c) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); return [...cv.getImageData(0, 0, 1, 1).data]; };
+    const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const out = [];
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.closest('svg, script, .skip, .visually-hidden')) continue;
+      if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      if (!el.getClientRects().length) continue;
+      let bg = null;
+      for (let e = el; e && !bg; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 200) bg = c; }
+      const a = lum(rgba(getComputedStyle(el).color)), b = lum(bg || [255, 255, 255, 255]);
+      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      if (ratio < 4.5) out.push(`${el.tagName}.${el.className} "${el.textContent.trim().slice(0, 24)}" ${ratio.toFixed(2)}`);
+    }
+    return out;
+  });
+  assert.deepEqual(bad, []);
+  await ctx.close();
+});
+
+await check('dark mode: still works when storage is blocked', async () => {
+  const { ctx, page, errors } = await open();
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
+  await page.reload();
+  await page.waitForFunction(() => window.__portfolio?.ready);
+  await page.locator('.theme-btn').click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+for (const [label, opts] of [['320px', devices['iPhone SE']], ['360px', NARROW]]) {
+  await check(`${label}: header fits on one line in every section`, async () => {
+    const { ctx, page } = await open(opts);
+    for (const id of ['top', 'built', 'how', 'contact']) {
+      await scrollTo(page, id);
+      const m = await page.evaluate(() => {
+        const vis = [...document.querySelectorAll('.wordmark, .now-chapter, .theme-btn, .site-header .btn')].map((e) => e.getBoundingClientRect());
+        return { n: vis.length, right: Math.max(...vis.map((r) => r.right)), w: innerWidth, h: document.querySelector('.now-chapter').offsetHeight,
+          overlap: vis.some((a, i) => vis.some((b, j) => i < j && a.left < b.right - 0.5 && b.left < a.right - 0.5)) };
+      });
+      assert.equal(m.n, 4);
+      assert.ok(m.right <= m.w && !m.overlap && m.h < 40, `${id}: ${JSON.stringify(m)}`);
+    }
+    await ctx.close();
+  });
+}
+
 await browser.close();
 server.close();
+console.log(`# ran ${ran} of ${seen}`);
 console.log(failures ? `# fail ${failures}` : '# pass all');
 process.exit(failures ? 1 : 0);

@@ -1,6 +1,21 @@
 // Page behaviour for Shaik's site. Small on purpose: the page works without it.
 window.__portfolio = window.__portfolio || {};
 
+// ---------- Dark mode ----------
+// Light unless the reader picks dark; the choice is remembered (index.html
+// restores it before first paint).
+const themeBtn = document.querySelector('.theme-btn');
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+themeBtn?.setAttribute('aria-pressed', String(isDark()));
+themeBtn?.addEventListener('click', () => {
+  const dark = !isDark();
+  if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+  themeBtn.setAttribute('aria-pressed', String(dark));
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#1c1613' : '#fdfbf7';
+  window.__portfolio.shake?.setDark(dark);
+  try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* private mode: lasts for this visit */ }
+});
+
 // ---------- Say "Shaik" ----------
 const sayBtn = document.querySelector('.say-btn');
 if (sayBtn && 'speechSynthesis' in window) {
@@ -94,9 +109,10 @@ async function mount3D() {
     const [THREE, { mountMilkshake }] = await Promise.all([import('../vendor/three.min.js'), import('./milkshake.js')]);
     const doodleShake = shakeIt;
     const shake = await mountMilkshake(slot, {
-      THREE, reducedMotion: reduced,
+      THREE, reducedMotion: reduced, dark: isDark(),
       onLost: () => { shakeIt = doodleShake; delete window.__portfolio.shake; window.__portfolio.shakeFallback = true; },
     });
+    shake.setDark(isDark()); // in case it was switched while loading
     shakeIt = () => shake.shake();
     window.__portfolio.shake = shake;
   } catch {

@@ -60,7 +60,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,400..800,50..100,0..1&family=Inter:wght@400;500;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="src/style.css">
-  <script>document.documentElement.classList.add('js');</script>
+  <script>
+    // Before first paint: mark JS as on and restore a saved dark-mode choice.
+    document.documentElement.classList.add('js');
+    try {
+      if (localStorage.getItem('theme') === 'dark') {
+        document.documentElement.dataset.theme = 'dark';
+        document.querySelector('meta[name="theme-color"]').content = '#1c1613';
+      }
+    } catch {}
+  </script>
 </head>
 <body>
   <a class="skip" href="#work">Skip to my work</a>
@@ -75,6 +84,7 @@
       <a href="#toolkit">Toolkit</a>
       <a href="#contact">Contact</a>
     </nav>
+    <button class="theme-btn" type="button" aria-pressed="false" aria-label="Dark mode" title="Dark mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M19.5 14.5 C13 17 7.5 11 9.8 4.5 C5.5 6 3.6 10.2 4.6 14 C6 19.5 14 22 19.5 14.5 Z" /><g class="sun"><path d="M12 8 C14.4 8 16 9.7 16 12 C16 14.4 14.2 16 12 16 C9.6 16 8 14.3 8 12 C8 9.6 9.7 8 12 8 Z" /><path d="M12 2.5 L12 4.8 M12 19.2 L12 21.5 M2.5 12 L4.8 12 M19.2 12 L21.5 12 M5.3 5.3 L6.9 6.9 M17.1 17.1 L18.7 18.7 M18.7 5.3 L17.1 6.9 M6.9 17.1 L5.3 18.7" /></g></svg></button>
     <a class="btn btn--small" href="assets/Shaik_Idris_Resume.pdf" download="Shaik_Idris_Resume.pdf">Resume ↓</a>
     <span class="progress" aria-hidden="true"></span>
   </header>
