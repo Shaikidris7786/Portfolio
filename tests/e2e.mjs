@@ -346,6 +346,66 @@ await check('hero note points at the milkshake', async () => {
   await ctx.close();
 });
 
+await check('chapter index follows the reader', async () => {
+  const { ctx, page, errors } = await open();
+  await scrollTo(page, 'built');
+  assert.equal(await page.locator('.chapters a[aria-current="true"]').getAttribute('href'), '#built');
+  const p = await page.locator('.progress').evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--p')));
+  assert.ok(p > 0.3, `progress ${p}`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('phone header names the chapter', async () => {
+  const { ctx, page } = await open(PHONE);
+  await scrollTo(page, 'work');
+  assert.equal((await page.locator('.now-chapter').innerText()).trim(), 'Work');
+  await ctx.close();
+});
+
+await check('click a chapter to jump', async () => {
+  const { ctx, page } = await open();
+  await page.locator('.chapters a[href="#toolkit"]').click();
+  await page.waitForTimeout(1500);
+  const top = await page.locator('#toolkit').evaluate((el) => el.getBoundingClientRect().top);
+  assert.ok(top >= 0 && top <= 120, `toolkit top ${top}`);
+  await ctx.close();
+});
+
+await check('back to top: appears after the first screen, works by click and keyboard', async () => {
+  const { ctx, page, errors } = await open();
+  const btn = page.locator('#back-to-top');
+  assert.equal(await btn.isVisible(), false, 'visible at the top');
+  await scrollTo(page, 'how');
+  await page.waitForTimeout(300);
+  assert.ok(await btn.isVisible(), 'hidden after scrolling');
+  await btn.click();
+  await page.waitForFunction(() => scrollY === 0, null, { timeout: 1500 });
+  await scrollTo(page, 'how');
+  await page.waitForTimeout(300);
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => scrollY === 0, null, { timeout: 1500 });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('phones: projects scroll sideways, page does not', async () => {
+  const { ctx, page } = await open(PHONE);
+  const st = await page.locator('.built-row').evaluate((el) => [el.scrollWidth, el.clientWidth, getComputedStyle(el).scrollSnapType]);
+  assert.ok(st[0] > st[1], `row does not scroll: ${st}`);
+  assert.match(st[2], /x/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await ctx.close();
+});
+
+await check('page stays short with details closed', async () => {
+  const { ctx, page } = await open();
+  const [h, vh] = await page.evaluate(() => [document.documentElement.scrollHeight, innerHeight]);
+  assert.ok(h <= 5.5 * vh, `page is ${(h / vh).toFixed(2)} screens`);
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');

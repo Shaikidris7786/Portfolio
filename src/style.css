@@ -57,6 +57,16 @@ a { color: inherit; }
 .chapters { display: flex; gap: 1.1rem; margin-left: auto; font-size: 0.93rem; }
 .chapters a { text-decoration: none; color: var(--ink-2); }
 .chapters a:hover { color: var(--ink); }
+.chapters a[aria-current="true"] { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+/* How far down the page you are: a thin line under the header. */
+.progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--pink); transform-origin: left; transform: scaleX(var(--p, 0)); }
+.now-chapter { display: none; }
+
+/* Back to top: a tiny milkshake that appears after the first screen. */
+.back-to-top { position: fixed; right: 18px; bottom: 18px; z-index: 9; display: grid; justify-items: center; gap: 0; padding: 0.4rem 0.5rem 0.3rem; border: 1.5px solid var(--ink); border-radius: 14px; background: var(--card); color: var(--ink); font: 600 0.75rem var(--sans); cursor: pointer; box-shadow: 3px 3px 0 var(--pink-2); }
+.back-to-top[hidden] { display: none; }
+.mini-shake-btn { width: 18px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.back-to-top:hover { transform: translateY(-2px); }
 
 /* ---------- Buttons ---------- */
 .btn {
@@ -213,8 +223,15 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 
 /* ---------- Phones and narrow screens ---------- */
 @media (max-width: 860px) {
-  .chapters { display: none; }
-  .site-header .btn--small { margin-left: auto; }
+  .chapters { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; gap: 0; padding: 0.4rem 1.25rem 0.8rem; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .chapters a { padding: 0.45rem 0; font-size: 1rem; }
+  .site-header.is-open .chapters { display: flex; }
+  .now-chapter { display: inline-flex; align-items: center; gap: 0.3rem; margin-left: auto; padding: 0.3rem 0.7rem; border: 1.5px solid var(--line); border-radius: 999px; background: var(--card); font: 600 0.85rem var(--sans); color: var(--ink); cursor: pointer; }
+  .now-chapter::after { content: '▾'; font-size: 0.7rem; color: var(--ink-2); }
+  /* Projects: a sideways row you swipe, not a tall stack. */
+  .built-row { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 0.8rem; padding: 0.2rem 1.1rem 0.8rem; margin: 0 -1.1rem; scrollbar-width: none; }
+  .built-row::-webkit-scrollbar { display: none; }
+  .card-built { flex: 0 0 82%; scroll-snap-align: center; }
   .hero { grid-template-columns: 1fr; min-height: 0; gap: 0.5rem; }
   .hero-art { order: -1; min-height: 0; }
   .shake-slot { width: 150px; }

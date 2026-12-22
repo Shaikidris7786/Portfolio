@@ -24,10 +24,34 @@ function currentSection() {
   if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) id = sections.at(-1)?.id;
   return id;
 }
+// The header shows where you are: the chapter link is marked, a thin line
+// fills with how far down you are, and on phones the chapter's name shows.
+const header = document.querySelector('.site-header');
+const chapterLinks = [...document.querySelectorAll('.chapters a')];
+const nowChapter = document.querySelector('.now-chapter');
+const progressBar = document.querySelector('.progress');
+const backToTop = document.getElementById('back-to-top');
 function syncSection() {
   const id = currentSection();
-  if (id && document.body.dataset.section !== id) document.body.dataset.section = id;
+  if (id && document.body.dataset.section !== id) {
+    document.body.dataset.section = id;
+    for (const a of chapterLinks) a.setAttribute('aria-current', String(a.hash === `#${id}`));
+    if (nowChapter) nowChapter.textContent = document.getElementById(id)?.dataset.chapter ?? '';
+  }
+  const max = document.documentElement.scrollHeight - innerHeight;
+  progressBar?.style.setProperty('--p', (max > 0 ? scrollY / max : 0).toFixed(3));
+  if (backToTop) backToTop.hidden = scrollY < innerHeight * 0.8;
 }
+nowChapter?.addEventListener('click', () => {
+  const open = !header.classList.contains('is-open');
+  header.classList.toggle('is-open', open);
+  nowChapter.setAttribute('aria-expanded', String(open));
+});
+for (const a of chapterLinks) a.addEventListener('click', () => { header.classList.remove('is-open'); nowChapter?.setAttribute('aria-expanded', 'false'); });
+backToTop?.addEventListener('click', () => {
+  scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  document.querySelector('.wordmark')?.focus({ preventScroll: true });
+});
 addEventListener('scroll', syncSection, { passive: true });
 syncSection();
 
