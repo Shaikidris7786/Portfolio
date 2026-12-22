@@ -38,17 +38,6 @@ if (themeBtn) {
   });
 }
 
-// ---------- Say "Shaik" ----------
-const sayBtn = document.querySelector('.say-btn');
-if (sayBtn && 'speechSynthesis' in window) {
-  sayBtn.addEventListener('click', () => {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance('Shake'); // Shaik, as in milkshake
-    u.lang = 'en-US'; u.rate = 0.85;
-    speechSynthesis.speak(u);
-  });
-} else if (sayBtn) sayBtn.hidden = true;
-
 // ---------- Which section is being read ----------
 // body[data-section] names the section under the upper third of the screen
 // (analytics.js counts each one once per visit).
@@ -137,11 +126,11 @@ pourDrink();
 setInterval(pourDrink, 60000);
 let gamesSoon = 0;
 const loadGames = () => import('./games/index.js');
-function playGames() {
+function playGames(from = slot) {
   if (gamesSoon) return;
   visit.shakes++;
   gamesSoon = setTimeout(async () => {
-    try { (await loadGames()).openGames({ returnTo: slot, calm: reduced }); } catch { /* offline: it still shook */ }
+    try { (await loadGames()).openGames({ returnTo: from, calm: reduced }); } catch { /* offline: it still shook */ }
     gamesSoon = 0;
   }, reduced ? 0 : 450);
 }
@@ -152,7 +141,7 @@ async function mount3D() {
     const [THREE, { mountMilkshake }] = await Promise.all([import('../vendor/three.min.js'), import('./milkshake.js')]);
     const doodleShake = shakeIt;
     const shake = await mountMilkshake(slot, {
-      THREE, reducedMotion: reduced, dark: isDark(), drink: drinkNow(), onTap: playGames,
+      THREE, reducedMotion: reduced, dark: isDark(), drink: drinkNow(), onTap: () => playGames(),
       onLost: () => { shakeIt = doodleShake; delete window.__portfolio.shake; window.__portfolio.shakeFallback = true; },
     });
     shake.setDark(isDark()); // in case it was switched while loading
@@ -164,7 +153,9 @@ async function mount3D() {
 }
 if (slot) {
   slot.addEventListener('click', (e) => { if (!slot.classList.contains('has-3d')) { shakeIt(); playGames(); } });
-  for (const type of ['pointerdown', 'focus']) slot.addEventListener(type, () => loadGames().catch(() => {}), { once: true });
+  const playBtn = document.querySelector('.play-btn');
+  playBtn.addEventListener('click', () => { shakeIt(); playGames(playBtn); });
+  for (const el of [slot, playBtn]) for (const type of ['pointerdown', 'focus', 'pointerenter']) el.addEventListener(type, () => loadGames().catch(() => {}), { once: true });
   slot.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) { shakeIt(); playGames(); } }
   });

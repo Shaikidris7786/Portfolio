@@ -16,10 +16,21 @@ export async function breakPage(returnTo) {
   if (active) return;
   await loadStyles();
   const m = createMend(SLOTS), used = new Set();
-  let next = 0, waves = 0;
+  let next = 0;
   const layer = Object.assign(document.createElement('div'), { className: 'dupes' });
   const bar = Object.assign(document.createElement('div'), { className: 'mend' });
-  bar.innerHTML = '<p role="status"></p><div><button class="btn btn--small source" type="button" hidden>Find the source</button><button class="plain-btn quit" type="button">Fix it for me</button></div>';
+  bar.innerHTML = '<p role="status"></p><div><button class="plain-btn quit" type="button">Put it back</button></div>';
+  // The big moment gets the middle of the screen, not a corner of the bar.
+  const card = Object.assign(document.createElement('div'), { className: 'leak', hidden: true });
+  card.setAttribute('role', 'group');
+  card.innerHTML = '<h3></h3><p role="status"></p><button class="btn" type="button"></button>';
+  let act;
+  card.querySelector('button').addEventListener('click', () => act());
+  function show(title, line, label, then) {
+    act = then;
+    card.querySelector('h3').textContent = title; card.querySelector('p').textContent = line; card.querySelector('button').textContent = label;
+    if (card.hidden) { card.hidden = false; card.querySelector('button').focus({ preventScroll: true }); }
+  }
   const q = (s) => bar.querySelector(s);
   const tell = (t) => { q('p').textContent = t; };
 
@@ -53,25 +64,24 @@ export async function breakPage(returnTo) {
     setTimeout(() => b.remove(), calm() ? 0 : 260);
     const back = m.merge();
     visit.merged++;
-    if (back) { spawn(back); waves++; q('.source').hidden = false; }
+    if (back) { spawn(back); show('They came back!', 'Something keeps making new copies. Merging alone will never end this.', 'Fix the source', fixSource); }
     if (m.done) return finish();
-    tell(back ? (waves > 1 ? `${back} more came back. Merging alone won't end this.` : `${back} came back. Something keeps creating them.`) : `${m.left} ${m.left === 1 ? 'duplicate' : 'duplicates'} left`);
-    layer.querySelector('.dupe:not(.is-gone)')?.focus({ preventScroll: true });
+    tell(`${m.left} ${m.left === 1 ? 'duplicate' : 'duplicates'} left`);
+    if (card.hidden) layer.querySelector('.dupe:not(.is-gone)')?.focus({ preventScroll: true });
   });
-  q('.source').addEventListener('click', () => {
+  function fixSource() {
     m.fixSource();
-    q('.source').hidden = true;
+    card.hidden = true;
     tell(`Found it: two systems, each creating its own Shaik. Fixed. ${m.left} left to merge.`);
     layer.querySelector('.dupe:not(.is-gone)')?.focus({ preventScroll: true });
-  });
+  }
   function finish() {
-    tell(`Clean. You merged ${m.merged} by hand. Now imagine 300,000: that was my largest project.`);
-    q('.quit').textContent = 'Close';
-    q('.quit').focus({ preventScroll: true });
+    bar.remove();
+    show('Clean!', `You merged ${m.merged} by hand. Now imagine 300,000: that was my largest project.`, 'Close', close);
   }
   const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) close(); };
   function close() {
-    layer.remove(); bar.remove();
+    layer.remove(); bar.remove(); card.remove();
     removeEventListener('keydown', onKey); removeEventListener('resize', place);
     active = null;
     returnTo?.focus();
@@ -79,7 +89,7 @@ export async function breakPage(returnTo) {
   q('.quit').addEventListener('click', close);
   addEventListener('keydown', onKey); addEventListener('resize', place);
   active = { close };
-  document.body.append(layer, bar);
+  document.body.append(layer, bar, card);
   scrollTo({ top: 0, behavior: calm() ? 'instant' : 'smooth' });
   spawn(SLOTS);
   tell(`Oh no. ${SLOTS} duplicates. Tap each one to merge it.`);
