@@ -188,6 +188,8 @@ await check('head: link preview card, favicons and manifest', async () => {
       ogImage: m('meta[property="og:image"]'),
       ogUrl: m('meta[property="og:url"]'),
       ogTitle: m('meta[property="og:title"]'),
+      twTitle: m('meta[name="twitter:title"]'),
+      theme: m('meta[name="theme-color"]'),
       twCard: m('meta[name="twitter:card"]'),
       twImage: m('meta[name="twitter:image"]'),
       canonical: document.head.querySelector('link[rel="canonical"]')?.href,
@@ -203,6 +205,13 @@ await check('head: link preview card, favicons and manifest', async () => {
   assert.equal(head.ogUrl, 'https://shaikidris7786.github.io/Portfolio/');
   assert.equal(head.canonical, 'https://shaikidris7786.github.io/Portfolio/');
   assert.match(head.ogTitle, /Shaik Idris/);
+  assert.match(head.ogTitle, /Forward Deployed Engineer/);
+  assert.match(head.twTitle, /Forward Deployed Engineer/);
+  assert.equal(head.theme, '#fdfbf7');
+  assert.equal(head.ld.jobTitle, 'Forward Deployed Engineer');
+  assert.equal(head.ld.worksFor?.name, 'Whatfix');
+  const png = await readFile(local(head.ogImage));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630], 'og card size');
   assert.ok(head.icons.length >= 3, `icons ${head.icons}`);
   for (const href of [...head.icons, head.manifest]) {
     assert.ok(!href.startsWith('/') && !/^[a-z]+:/i.test(href), `icon/manifest path must be relative: ${href}`);
@@ -210,7 +219,8 @@ await check('head: link preview card, favicons and manifest', async () => {
   }
   const manifest = JSON.parse(await readFile(join(ROOT, head.manifest), 'utf8'));
   assert.equal(manifest.short_name, 'Shaik Idris');
-  assert.equal(manifest.theme_color, '#05060a');
+  assert.equal(manifest.theme_color, '#fdfbf7');
+  assert.equal(manifest.background_color, '#fdfbf7');
   for (const icon of manifest.icons) assert.ok(existsSync(join(ROOT, icon.src)), `manifest icon missing: ${icon.src}`);
   assert.equal(head.ld['@type'], 'Person');
   assert.ok(!/"(email|telephone)"|gmail|mailto|\+91/i.test(JSON.stringify(head.ld)), 'no email or phone in structured data');

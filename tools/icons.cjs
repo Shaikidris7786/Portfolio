@@ -16,8 +16,8 @@ const OUT = [
   const browser = await chromium.launch();
   for (const [name, size, opaque] of OUT) {
     const page = await browser.newPage({ viewport: { width: size, height: size } });
-    // apple-touch-icon: full-bleed dark square (iOS rounds the corners itself).
-    const bg = opaque ? '#05060a' : 'transparent';
+    // apple-touch-icon: full-bleed paper square (iOS rounds the corners itself).
+    const bg = opaque ? '#fdfbf7' : 'transparent';
     await page.setContent(`<html><body style="margin:0;background:${bg}">
       <img src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}" width="${size}" height="${size}" style="display:block">
       </body></html>`);

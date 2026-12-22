@@ -1,23 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#4de2ff"/>
-      <stop offset="1" stop-color="#8b5cf6"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.5">
-      <stop offset="0" stop-color="#4de2ff" stop-opacity="0.35"/>
-      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="64" height="64" rx="14" fill="#05060a"/>
-  <circle cx="32" cy="28" r="22" fill="url(#glow)"/>
-  <!-- globe -->
-  <circle cx="32" cy="28" r="18" fill="none" stroke="url(#g)" stroke-width="5"/>
-  <!-- base -->
-  <path d="M19 50h26l-3 7H22z" fill="url(#g)"/>
-  <!-- brain: a few bright nodes, wired together -->
-  <path d="M26 25L37 23L32 33Z" fill="none" stroke="#8fd8ff" stroke-opacity="0.55" stroke-width="1.6" stroke-linejoin="round"/>
-  <circle cx="26" cy="25" r="3.6" fill="#4de2ff"/>
-  <circle cx="37" cy="23" r="3.6" fill="#b79bff"/>
-  <circle cx="32" cy="33" r="3.6" fill="#8fd8ff"/>
+  <rect width="64" height="64" rx="14" fill="#fdfbf7"/>
+  <g fill="none" stroke="#1f1a17" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M37 5 C38 10 39.5 14 41 19" stroke="#e9789a" stroke-width="4.5"/>
+    <path d="M16 27 C15 20.5 21 17 26 19 C28 13 37 13 39 19 C45 18 50 22 48 28 Z" fill="#ffffff"/>
+    <path d="M18 30 C19.5 41 21 51 22.5 59 C28 61.5 36 61.5 41.5 59 C43 51 44.5 41 46 30 Z" fill="#f4a3ba"/>
+    <circle cx="31" cy="15" r="4.6" fill="#d8435e" stroke-width="2.6"/>
+  </g>
 </svg>
