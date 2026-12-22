@@ -1,333 +1,162 @@
+/* Shaik's site: paper, ink and a milkshake.
+   Light and warm on purpose: no blue anywhere in the greys. */
 :root {
-  --bg: #05060a;
-  --ink: #e9ecf5;
-  --muted: #8a90a6;
-  --cyan: #4de2ff;
-  --violet: #8b5cf6;
-  --accent: linear-gradient(90deg, var(--cyan), var(--violet));
-  --card: rgba(8, 10, 18, 0.88);
-  --line: rgba(255, 255, 255, 0.08);
+  --paper: #fdfbf7;
+  --card: #ffffff;
+  --ink: #1f1a17;
+  --ink-2: #5b524b;       /* secondary text: warm grey */
+  --line: #e9e2d8;        /* hairlines */
+  --pink: #e9789a;
+  --pink-2: #f8d3dd;
+  --mint: #9fd8c2;
+  --mint-2: #dff2ea;
+  --cocoa: #6b4a3a;
+  --serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --hand: 'Caveat', 'Segoe Print', 'Bradley Hand', cursive;
+  --wrap: 1100px;
   --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
 body {
   margin: 0;
-  background: radial-gradient(120% 80% at 50% 0%, #0c1022 0%, var(--bg) 60%) fixed, var(--bg);
+  background: var(--paper);
   color: var(--ink);
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-weight: 400;
-  line-height: 1.55;
-  overflow-x: hidden;
+  font: 400 1.0625rem/1.6 var(--sans);
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
 
-/* ---------- Layers: name (0) · canvas (1) · content (2) ---------- */
-/* The intro is tall; the name and the intro text stay pinned while it scrolls. */
-:root { --hero-h: 220vh; }
-@supports (height: 1svh) { :root { --hero-h: 220svh; } }
+h1, h2, h3 { font-family: var(--serif); font-weight: 650; line-height: 1.1; letter-spacing: -0.01em; margin: 0 0 0.6rem; font-variation-settings: 'SOFT' 100, 'WONK' 1; }
+h2 { font-size: clamp(1.7rem, 3vw, 2.3rem); }
+h3 { font-size: 1.15rem; }
+p { margin: 0 0 1rem; }
+b { font-weight: 600; }
+a { color: inherit; }
+:focus-visible { outline: 2.5px solid var(--pink); outline-offset: 3px; border-radius: 4px; }
 
-/* The name: a bright title pinned at the top, in front of the scene, with
-   the globe framed below it. Wraps to two lines on narrow phones. */
-.backdrop-name {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: var(--hero-h);
-  margin: 0;
-  z-index: 2;
-  pointer-events: none;
-}
-.backdrop-name > span {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  height: 100svh;
-  display: grid;
-  place-content: start center;
-  padding: 6vh 4vw 0;
-  padding-top: 6svh;
-  box-sizing: border-box;
-  text-align: center;
-  font-size: clamp(2.8rem, 8.6vw, 8rem);
-  font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: 0.03em;
-  filter: drop-shadow(0 0 22px rgba(77, 226, 255, 0.35));
-  user-select: none;
-}
-/* The gradient fill sits on its own inner element: Safari can drop
-   gradient-clipped text that shares an element with a filter whenever
-   something near it repaints (the 3D canvas does, on every mouse move). */
-.name-fill {
-  color: transparent;
-  background: linear-gradient(90deg, #fff 0%, #dff6ff 35%, var(--cyan) 70%, var(--violet) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--paper); padding: 0.4rem 0.8rem; border-radius: 6px; z-index: 20; }
+.skip:focus { left: 8px; }
 
-#scene {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  display: block;
-  z-index: 1;
-  pointer-events: none;
+/* ---------- Header ---------- */
+.site-header {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; gap: 1.5rem;
+  max-width: var(--wrap); margin: 0 auto; padding: 0.7rem 1.25rem;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid transparent;
 }
+.wordmark { display: inline-flex; align-items: center; gap: 0.4rem; font: 700 1.35rem var(--serif); text-decoration: none; }
+.mark { width: 18px; height: 24px; fill: var(--pink-2); stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.chapters { display: flex; gap: 1.1rem; margin-left: auto; font-size: 0.93rem; }
+.chapters a { text-decoration: none; color: var(--ink-2); }
+.chapters a:hover { color: var(--ink); }
 
-main { position: relative; z-index: 2; }
-
-.no-webgl #scene { display: none; }
-.no-webgl body {
-  background:
-    radial-gradient(40% 35% at 70% 30%, rgba(77, 226, 255, 0.18), transparent 70%),
-    radial-gradient(45% 40% at 25% 70%, rgba(139, 92, 246, 0.2), transparent 70%),
-    var(--bg);
-  background-attachment: fixed;
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.65rem 1.15rem; border-radius: 999px;
+  background: var(--ink); color: var(--paper); border: 1.5px solid var(--ink);
+  font: 600 0.95rem var(--sans); text-decoration: none; cursor: pointer;
+  box-shadow: 3px 3px 0 var(--pink);
+  transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
+.btn:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--pink); }
+.btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--pink); }
+.btn--ghost { background: var(--card); color: var(--ink); box-shadow: 3px 3px 0 var(--mint); }
+.btn--ghost:hover { box-shadow: 4px 4px 0 var(--mint); }
+.btn--small { padding: 0.4rem 0.85rem; font-size: 0.85rem; box-shadow: 2px 2px 0 var(--pink); }
 
 /* ---------- Sections ---------- */
-.panel {
-  min-height: 100vh;
-  min-height: 100svh;
-  display: flex;
-  align-items: center;
-  padding: 12vh 7vw;
-}
-.panel--left { justify-content: flex-start; }
-.panel--right { justify-content: flex-end; }
-.panel--center { justify-content: center; text-align: center; align-items: flex-end; padding-bottom: 7vh; }
+main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem; }
+.lede { color: var(--ink-2); max-width: 60ch; }
 
-.panel.panel--hero {
-  display: block;
-  height: var(--hero-h);
-  padding: 0;
-  text-align: center;
-}
-.hero-pin {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  height: 100svh;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 0 7vw 4.5vh;
-}
+/* ---------- Hero ---------- */
+.hero { display: grid; grid-template-columns: 1.25fr 1fr; gap: 2rem; align-items: center; min-height: min(640px, calc(100svh - 64px)); padding-top: 1.5rem; }
+.hello { font: 600 1.6rem var(--hand); color: var(--cocoa); margin: 0; }
+.hero h1 { font-size: clamp(2.8rem, 7vw, 5rem); margin: 0 0 0.4rem; }
+.say { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; color: var(--ink-2); margin-bottom: 1.2rem; }
+.say em { font-style: normal; background: var(--pink-2); padding: 0 0.15em; border-radius: 3px; color: var(--ink); }
+.ipa { font-family: Georgia, serif; }
+.say-btn { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--card); color: var(--ink); cursor: pointer; }
+.say-btn:hover { background: var(--mint-2); }
+.pitch { font: 600 clamp(1.4rem, 2.6vw, 1.9rem)/1.25 var(--serif); margin-bottom: 1rem; max-width: 22ch; }
+.role { color: var(--ink-2); }
+.role b { color: var(--ink); }
+.since { white-space: nowrap; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 1.4rem; }
 
-/* Two lines share one spot and cross-fade: the globe's, then the brain's.
-   Without JS only the brain's line shows. */
-.tagline, .scroll-hint { display: grid; }
-.t-globe, .t-brain { grid-area: 1 / 1; transition: opacity 0.6s var(--ease); }
-.t-globe { opacity: 0; }
-.js body[data-stage='globe'] .t-globe { opacity: 1; }
-.js body[data-stage='globe'] .t-brain { opacity: 0; }
+.hero-art { position: relative; display: grid; place-items: center; min-height: 360px; }
+.shake-slot { position: relative; width: min(100%, 340px); aspect-ratio: 3 / 4; }
+.shake-doodle { width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.shake-doodle circle { fill: #d8435e; }
+.polaroid { position: absolute; top: 0; left: 0; margin: 0; width: 120px; padding: 8px 8px 26px; background: var(--card); box-shadow: 0 6px 18px rgba(60, 40, 30, 0.12); transform: rotate(-6deg); text-align: center; }
+.initials { display: grid; place-items: center; aspect-ratio: 1; background: var(--mint-2); font: 700 2rem var(--serif); color: var(--cocoa); }
+.polaroid figcaption { position: absolute; left: 0; right: 0; bottom: 4px; font: 500 0.9rem var(--hand); color: var(--ink-2); }
+.note { font: 600 1.35rem var(--hand); color: var(--cocoa); margin: 0; }
+.note--shake { position: absolute; right: 0; bottom: 8%; transform: rotate(-4deg); }
 
-.eyebrow {
-  margin: 0 0 0.9rem;
-  font-size: 0.78rem;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
+/* ---------- Now ---------- */
+.sticky { max-width: 640px; padding: 1.4rem 1.6rem; background: var(--mint-2); border-radius: 4px 4px 14px 4px; box-shadow: 0 8px 20px rgba(60, 40, 30, 0.08); transform: rotate(-1deg); }
+.sticky h2 { font-size: 1.5rem; }
+.sticky p:last-child { margin-bottom: 0; }
 
-.tagline {
-  margin: 0;
-  font-size: clamp(1.4rem, 3.2vw, 2.4rem);
-  font-weight: 300;
-  letter-spacing: -0.01em;
-}
-.tagline > span, .big {
-  background: linear-gradient(90deg, #fff 0%, #cfefff 40%, var(--cyan) 70%, var(--violet) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
+/* ---------- Work ---------- */
+.jobs { border-top: 1.5px solid var(--ink); }
+.job { border-bottom: 1px solid var(--line); }
+.job summary { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.15rem 1.2rem; padding: 1rem 2rem 1rem 0; cursor: pointer; list-style: none; position: relative; }
+.job summary::-webkit-details-marker { display: none; }
+.job summary::after { content: '+'; position: absolute; right: 0.3rem; top: 0.9rem; font: 600 1.4rem var(--serif); color: var(--pink); }
+.job[open] summary::after { content: '–'; }
+.job .when { grid-row: span 2; font-size: 0.9rem; color: var(--ink-2); padding-top: 0.15rem; }
+.job .what { font-size: 1.05rem; }
+.job .gist { color: var(--ink-2); font-size: 0.95rem; }
+.job ul { margin: 0 0 1.2rem 10.7rem; padding-left: 1.1rem; color: var(--ink-2); }
+.job li { margin-bottom: 0.35rem; }
+.job li b { color: var(--ink); }
 
-.scroll-hint {
-  margin: 4vh 0 0;
-  font-size: 0.72rem;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.scroll-hint::after {
-  content: '';
-  display: block;
-  width: 1px;
-  height: 42px;
-  margin: 0.8rem auto 0;
-  background: linear-gradient(var(--cyan), transparent);
-  animation: drip 2s var(--ease) infinite;
-}
-@keyframes drip { 0% { transform: scaleY(0); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
+/* ---------- Numbers ---------- */
+#numbers { padding-top: 1rem; padding-bottom: 1rem; }
+.numbers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 1rem; }
+.numbers li { color: var(--ink-2); font-size: 0.92rem; line-height: 1.3; }
+.hl { display: block; font: 700 clamp(1.8rem, 3.2vw, 2.5rem)/1.1 var(--serif); color: var(--ink); width: fit-content; margin-bottom: 0.2rem; background: linear-gradient(transparent 55%, var(--pink-2) 55%, var(--pink-2) 92%, transparent 92%); }
 
-.card {
-  width: min(520px, 100%);
-  padding: clamp(1.4rem, 3vw, 2.4rem);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-color: rgba(255, 255, 255, 0.12);
-  border-radius: 20px;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.25);
-  /* Brighter text than the page default, so it reads over the 3D. */
-  --muted: #b4bccd;
-  color: #e6eaf2;
-}
-/* Key facts, bolded for skimming (role/step titles use <strong>). */
-.card b, .panel b { color: #fff; font-weight: 650; }
+/* ---------- Built ---------- */
+.built-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+.card-built { background: var(--card); border: 1.5px solid var(--ink); border-radius: 12px; padding: 1.1rem 1.2rem; box-shadow: 4px 4px 0 var(--line); }
+.card-built .when { font-size: 0.8rem; color: var(--cocoa); margin: 0 0 0.3rem; letter-spacing: 0.04em; }
+.card-built p:last-child { margin: 0; color: var(--ink-2); font-size: 0.95rem; }
+.card-built b { color: var(--ink); }
 
-h2 {
-  margin: 0 0 1rem;
-  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-}
-.big { font-size: clamp(2.4rem, 6vw, 4.6rem); font-weight: 800; letter-spacing: -0.04em; }
-.lead { margin: 0 0 1.4rem; color: #d3d8e4; }
+/* ---------- How ---------- */
+.flow { list-style: none; margin: 0 0 1.2rem; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+.flow li { display: grid; grid-template-columns: 2.6rem 1fr; gap: 0.8rem; align-items: center; }
+.flow small { display: block; font: 700 0.75rem var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--pink); }
+.flow-ico { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--card); }
+.flow-ico svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.quote { font: italic 500 1.15rem var(--serif); color: var(--cocoa); }
 
-.steps, .roles, .flow { list-style: none; margin: 0; padding: 0; }
-.steps li, .roles li {
-  display: grid;
-  gap: 0.15rem;
-  padding: 0.9rem 0;
-  border-top: 1px solid var(--line);
-}
-.steps strong, .roles strong { font-weight: 600; }
-.steps span, .roles li > span:not(.when) { color: var(--muted); font-size: 0.95rem; }
-.steps { counter-reset: s; }
-.steps li { grid-template-columns: 2.2rem 1fr; }
-.steps li::before {
-  counter-increment: s;
-  content: '0' counter(s);
-  grid-row: span 2;
-  font-size: 0.8rem;
-  color: var(--cyan);
-  padding-top: 0.2rem;
-}
+/* ---------- Toolkit ---------- */
+.toolkit { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 2rem; }
+.toolkit h3 { font: 700 0.78rem var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 0.6rem; }
+.toolkit h3 + ul + h3, .toolkit ul + h3 { margin-top: 1.2rem; }
+.tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.tags li { padding: 0.25rem 0.7rem; border: 1.5px solid var(--ink); border-radius: 999px; font-size: 0.85rem; background: var(--card); }
+.tags .tag--hot { background: var(--pink-2); }
+.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; font-size: 0.95rem; color: var(--ink-2); }
+.plain b { color: var(--ink); }
+.more { display: inline-block; margin-top: 0.7rem; font-size: 0.9rem; }
 
-.role { position: relative; padding-left: 1rem !important; transition: opacity 0.5s var(--ease); }
-.role::before {
-  content: '';
-  position: absolute;
-  left: 0; top: 1.15rem; bottom: 1.1rem;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--line);
-  transition: background 0.5s var(--ease);
-}
-.role.is-active::before { background: var(--accent); }
-body[data-section='work'] .role:not(.is-active) { opacity: 0.6; }
-
-/* Roles are clickable (main.js jumps the figure to that pose). */
-.role { cursor: pointer; border-radius: 8px; }
-.role strong { transition: color 0.3s; }
-.role:hover strong, .role:focus-visible strong { color: #fff; }
-.role:not(.is-active):hover::before, .role:not(.is-active):focus-visible::before { background: rgba(77, 226, 255, 0.6); }
-body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
-.role:focus { outline: none; }
-.role:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
-.when { font-size: 0.75rem; letter-spacing: 0.12em; color: var(--cyan); }
-.role em { font-style: normal; color: var(--ink); }
-
-/* How I work: a three-step path (person → decision → agent, like the
-   figure beside it). Steps light up one by one while the card holds
-   (main.js sets data-step); the rail between them fills as you go. */
-.flow { display: grid; gap: 0; margin-bottom: 1.4rem; counter-reset: f; }
-.flow li {
-  position: relative;
-  display: grid;
-  grid-template-columns: 2.6rem 1fr;
-  align-items: center;
-  gap: 0.9rem;
-  padding: 0.55rem 0;
-}
-.flow-ico {
-  position: relative; z-index: 1;
-  display: grid; place-items: center;
-  width: 2.6rem; height: 2.6rem;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.18);
-  background: #0b0e18;
-  color: var(--muted);
-  transition: border-color 0.5s var(--ease), color 0.5s var(--ease), box-shadow 0.5s var(--ease);
-}
-.flow-ico svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.flow-txt { display: grid; gap: 0.05rem; font-size: 1rem; color: var(--muted); transition: color 0.5s var(--ease); }
-.flow-txt small { font-size: 0.68rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); opacity: 0.55; transition: opacity 0.5s; }
-/* The rail from one step's circle to the next. */
-.flow li:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: calc(1.3rem - 1px); top: calc(50% + 1.3rem);
-  width: 2px; height: calc(100% - 2.6rem + 0.01px);
-  background: linear-gradient(var(--cyan), var(--violet)) top / 100% var(--fill, 0%) no-repeat, rgba(255, 255, 255, 0.12);
-  border-radius: 2px;
-}
-/* Lit: the step reached so far (all of them without JS). */
-.flow li.is-on .flow-ico, html:not(.js) .flow-ico { border-color: var(--cyan); color: #fff; box-shadow: 0 0 16px rgba(77, 226, 255, 0.45); }
-.flow li.is-on .flow-txt, html:not(.js) .flow-txt { color: #fff; }
-.flow li.is-on small, html:not(.js) .flow-txt small { opacity: 1; }
-.flow li:last-child.is-on .flow-ico { border-color: #a78bfa; box-shadow: 0 0 18px rgba(139, 92, 246, 0.55); }
-.quote { margin: 0; font-style: italic; color: var(--muted); }
-
-/* Proof: numbers, projects, the resume. */
-.card--wide { width: min(680px, 100%); }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; margin: 0 0 1.3rem; }
-.stats div { padding: 0.7rem 0.75rem; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.02); }
-.stats dt {
-  font-size: clamp(1.3rem, 2.2vw, 1.7rem); font-weight: 700; letter-spacing: -0.02em;
-  background: linear-gradient(90deg, #fff, var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.stats dd { margin: 0.1rem 0 0; font-size: 0.78rem; color: var(--muted); line-height: 1.3; }
-.projects { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem 1.2rem; }
-.projects li { display: grid; gap: 0.15rem; align-content: start; padding-top: 0.7rem; border-top: 1px solid var(--line); }
-.projects strong { font-weight: 600; font-size: 0.98rem; }
-.projects li > span:not(.when) { color: var(--muted); font-size: 0.85rem; line-height: 1.45; }
-.edu { margin: 0 0 1.2rem; font-size: 0.8rem; color: var(--muted); }
-.btn {
-  display: inline-flex; align-items: center; gap: 0.5rem;
-  padding: 0.75rem 1.4rem; border-radius: 999px;
-  font-weight: 600; font-size: 0.92rem; color: #05060a; text-decoration: none;
-  background: linear-gradient(90deg, #fff, var(--cyan) 60%, #a78bfa);
-  box-shadow: 0 0 24px rgba(77, 226, 255, 0.3);
-  transition: transform 0.3s var(--ease), box-shadow 0.3s;
-}
-.btn::before { content: '↓'; font-weight: 700; }
-.btn:hover, .btn:focus-visible { transform: translateY(-2px); box-shadow: 0 0 34px rgba(77, 226, 255, 0.5); outline: none; }
-
-.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.8rem; margin: 2rem 0; }
-.links a {
-  color: var(--ink);
-  text-decoration: none;
-  padding: 0.75rem 1.4rem;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-  transition: border-color 0.3s, background 0.3s;
-}
-.links a:hover, .links a:focus-visible { border-color: var(--cyan); background: rgba(77, 226, 255, 0.08); outline: none; }
-.fine { color: var(--muted); font-size: 0.8rem; }
-.addr { color: var(--muted); font-size: 0.9rem; margin: 0 0 0.6rem; user-select: all; }
-/* "shake" wiggles on hover. Animating it lifts it onto its own layer, which
-   the headline's text-clipped gradient doesn't reach (Chrome then shows it
-   see-through), so it carries its own fill: the gradient's colours where
-   the word sits. */
-.shake {
-  display: inline-block;
-  background: linear-gradient(90deg, #fff, #d4f1ff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
+/* ---------- Contact ---------- */
+#contact { padding-bottom: 4rem; }
+.big { font-size: clamp(2.2rem, 5vw, 3.6rem); max-width: 16ch; }
+.shake { display: inline-block; color: var(--pink); }
 @media (prefers-reduced-motion: no-preference) {
   .big:hover .shake, .shake:hover { animation: wiggle 0.5s ease-in-out 2; }
 }
@@ -338,438 +167,47 @@ body[data-section='work'] .role:not(.is-active):hover { opacity: 0.85; }
   60% { transform: rotate(-4deg) translateX(-2px); }
   80% { transform: rotate(3deg) translateX(1px); }
 }
+.links { display: flex; flex-wrap: wrap; gap: 1.2rem; font-size: 1.05rem; }
+.links a { text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.addr, .fine { color: var(--ink-2); font-size: 0.9rem; }
 
-/* The work section is tall; its card stays pinned while the figure morphs
-   through one pose per role (WORK_BAND in choreography.js). */
-#work { min-height: 280vh; align-items: flex-start; }
-#work .card { position: sticky; top: 12vh; }
+/* Contact dialog */
+.contact-dialog { width: min(520px, calc(100vw - 2rem)); padding: 0; border: 1.5px solid var(--ink); border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: 6px 6px 0 var(--pink-2); }
+.contact-dialog::backdrop { background: rgba(31, 26, 23, 0.35); }
+.contact-form { display: grid; gap: 0.8rem; padding: 1.4rem 1.5rem; }
+.contact-title { font-size: 1.5rem; margin: 0; }
+.contact-sub { color: var(--ink-2); margin: 0; font-size: 0.95rem; }
+.contact-field { display: grid; gap: 0.3rem; font-size: 0.9rem; font-weight: 600; }
+.contact-field input, .contact-field textarea { font: 400 1rem var(--sans); color: var(--ink); background: var(--paper); border: 1.5px solid var(--line); border-radius: 8px; padding: 0.6rem 0.7rem; }
+.contact-field input:focus, .contact-field textarea:focus { outline: none; border-color: var(--ink); }
+.contact-status { min-height: 1.2em; margin: 0; font-size: 0.9rem; color: var(--cocoa); }
+.contact-actions { display: flex; justify-content: flex-end; gap: 0.6rem; }
+.contact-cancel, .contact-send { font: 600 0.95rem var(--sans); padding: 0.55rem 1.1rem; border-radius: 999px; border: 1.5px solid var(--ink); cursor: pointer; }
+.contact-cancel { background: var(--card); color: var(--ink); }
+.contact-send { background: var(--ink); color: var(--paper); }
 
-/* Every other card holds still for a stretch of scrolling once it arrives
-   (--hold), so it can be read; main.js holds the 3D still for the same
-   stretch. A card taller than the screen scrolls until its end shows, then
-   holds (main.js sets --pin-top). */
-:root { --hold: 90vh; }
-@supports (height: 1svh) { :root { --hold: 90svh; } }
-.panel.panel--pinned { display: block; padding: 0; }
-/* The hold is a spacer, not padding: a sticky box only travels within its
-   section's content box. */
-.panel--pinned::after { content: ''; display: block; height: var(--hold); }
-.pin {
-  position: sticky;
-  top: var(--pin-top, 0px);
-  min-height: 100vh;
-  min-height: 100svh;
-  display: flex;
-  align-items: center;
-  padding: 5vh 7vw; /* centred anyway; a small margin keeps tall cards from overflowing */
+/* ---------- Phones and narrow screens ---------- */
+@media (max-width: 860px) {
+  .chapters { display: none; }
+  .site-header .btn--small { margin-left: auto; }
+  .hero { grid-template-columns: 1fr; min-height: 0; gap: 0.5rem; }
+  .hero-art { order: -1; min-height: 0; }
+  .shake-slot { width: 150px; }
+  .polaroid { width: 84px; padding: 6px 6px 20px; left: 4%; }
+  .polaroid figcaption { display: none; }
+  .note--shake { right: 2%; bottom: 30%; font-size: 1.15rem; }
+  .flow { grid-template-columns: 1fr; }
+  .toolkit { grid-template-columns: 1fr; gap: 1.4rem; }
+  .numbers { grid-template-columns: repeat(2, 1fr); }
+  .job summary { grid-template-columns: 1fr; }
+  .job .when { grid-row: auto; }
+  .job ul { margin-left: 0; }
+  main > section { padding: 2.2rem 1.1rem; }
 }
-/* Reading meter: a thin line along the card's foot fills while it holds. */
-.panel--pinned .card { position: relative; }
-.panel--pinned .card::after {
-  content: '';
-  position: absolute;
-  left: 1.4rem; right: 1.4rem; bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  transform: scaleX(var(--read, 0));
-  transform-origin: left;
-  opacity: 0.75;
-}
-
-/* Roles: the one on screen is open, the others fold to date and title, so
-   all three show at once. */
-.role-more { display: grid; grid-template-rows: 1fr; }
-.role-more > span { overflow: hidden; min-height: 0; }
-.js .role-more { grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.5s var(--ease), opacity 0.4s var(--ease); }
-.js .role.is-active .role-more,
-.js .roles:not(:has(.is-active)) .role:first-child .role-more { grid-template-rows: 1fr; opacity: 1; }
-
-/* Where you are in the roles, and that there is more below. */
-.role-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  margin-top: 1rem;
-  padding-top: 0.9rem;
-  border-top: 1px solid var(--line);
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.role-count { font-variant-numeric: tabular-nums; letter-spacing: 0.08em; white-space: nowrap; }
-.role-count b { color: var(--cyan); }
-.role-rail { flex: 1; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.role-rail i { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--roles, 0)); transform-origin: left; }
-.role-next { white-space: nowrap; display: inline-flex; align-items: center; gap: 0.4rem; }
-.role-next::after { content: '↓'; color: var(--cyan); font-weight: 700; display: inline-block; }
-@media (prefers-reduced-motion: no-preference) {
-  .role-next::after { animation: bob 1.6s var(--ease) infinite; }
-}
-@keyframes bob { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
-
-/* Toolkit: tools as chips, then certifications and awards. */
-#toolkit h3 {
-  margin: 0 0 0.45rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.tools { display: grid; gap: 0.9rem; margin-bottom: 1.2rem; }
-.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.chips li {
-  padding: 0.3rem 0.7rem;
-  font-size: 0.85rem;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.03);
-  color: #dfe4ee;
-  white-space: nowrap;
-}
-.chips .chip--hot { border-color: rgba(77, 226, 255, 0.55); background: rgba(77, 226, 255, 0.08); color: #fff; }
-.creds { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-.cred-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
-.cred-list li { display: grid; gap: 0.05rem; padding-left: 0.9rem; position: relative; }
-.cred-list li::before {
-  content: ''; position: absolute; left: 0; top: 0.5rem;
-  width: 0.38rem; height: 0.38rem; border-radius: 50%;
-  background: var(--cyan); box-shadow: 0 0 8px var(--cyan);
-}
-.cred-list--awards li::before { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
-.cred-list b { font-size: 0.92rem; }
-.cred-more { display: inline-block; margin-top: 0.7rem; font-size: 0.8rem; color: var(--cyan); text-decoration: none; }
-.cred-more:hover, .cred-more:focus-visible { text-decoration: underline; }
-.cred-list span { font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
-
-/* ---------- Section dots ---------- */
-.dots {
-  position: fixed;
-  right: 22px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: grid;
-  gap: 14px;
-  z-index: 3;
-}
-.dots a {
-  width: 8px; height: 8px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.22);
-  transition: transform 0.3s var(--ease), background 0.3s;
-}
-.dots a.is-active { background: var(--cyan); transform: scale(1.6); }
-
-/* ---------- Reveal ---------- */
-.js .reveal { opacity: 0; transform: translateY(36px); transition: opacity 1s var(--ease), transform 1s var(--ease); }
-.reveal.is-visible { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) {
-  .js .reveal { transform: none; transition: opacity 0.4s linear; }
-  .scroll-hint::after { animation: none; }
-}
-
-/* ---------- Desktop: text on the left, the 3D on the right ---------- */
-/* main.js centres the scene at ~72% of the width on wide screens, so every
-   text block lives in the left ~46% and the right half stays clear. */
-@media (min-width: 768px) and (min-height: 501px) {
-  .backdrop-name > span {
-    width: fit-content; /* gradient spans the name, not the screen */
-    grid-template-columns: min-content; /* SHAIK / IDRIS */
-    place-content: start start;
-    padding: 20vh 0 0 7vw;
-    padding-top: 20svh;
-    text-align: left;
-    font-size: clamp(4rem, 8.5vw, 9.5rem);
-  }
-  .panel.panel--hero { text-align: left; }
-  .hero-pin {
-    justify-content: flex-start;
-    padding: 57vh 0 0 7vw;
-    padding-top: 57svh;
-    max-width: calc(44vw + 7vw);
-  }
-  .tagline { font-size: clamp(1.5rem, 2.4vw, 2.3rem); }
-  .scroll-hint { margin-top: 3vh; }
-  .scroll-hint::after { margin-left: 0; }
-
-  .card { width: min(620px, 44vw); }
-  .card--wide { width: min(720px, 48vw); }
-  h2 { font-size: clamp(1.75rem, 2.6vw, 2.4rem); }
-  .lead { font-size: 1.08rem; }
-  .steps strong, .roles strong { font-size: 1rem; }
-  .steps span, .roles li > span:not(.when) { font-size: 0.95rem; }
-  .stats dd { font-size: 0.85rem; }
-  .projects li > span:not(.when) { font-size: 0.93rem; }
-  .edu { font-size: 0.85rem; }
-  /* The results card is the tallest: keep it inside a 1280x800 screen. */
-  #results .pin { padding-top: 5vh; padding-bottom: 5vh; }
-  #results .card { padding: 1.6rem 2rem 1.7rem; }
-  #results h2 { margin-bottom: 0.8rem; }
-  #results .stats { margin-bottom: 1rem; }
-  #results .stats div { padding: 0.6rem 0.75rem; }
-  #results .projects { gap: 0.75rem 1.2rem; margin-bottom: 0.8rem; }
-  #results .projects li { padding-top: 0.6rem; }
-  #results .edu { margin-bottom: 1rem; }
-
-  /* Contact: text on the left, the globe on the right. */
-  .panel--center { justify-content: flex-start; text-align: left; align-items: center; padding-top: 18vh; }
-  #contact > .reveal { max-width: 46vw; }
-  .big { font-size: clamp(2.6rem, 4.6vw, 4.6rem); }
-  .links { justify-content: flex-start; }
-  #contact .say { gap: 0.8rem; margin-bottom: 0.8rem; }
-  #contact .say-name { font-size: clamp(2.2rem, 3.6vw, 3.2rem); }
-  #contact .say-ipa { font-size: 1.15rem; }
-  #contact .say-btn { width: 2.5rem; height: 2.5rem; }
-  #contact .say-btn svg { width: 21px; height: 21px; }
-}
-
-/* ---------- Phones: portrait ---------- */
-/* Scene renders in the upper part (see layoutView in main.js); compact
-   cards sit at the bottom so the 3D stays visible above them. */
-@media (max-width: 767px) and (orientation: portrait) {
-  /* A stretch of open scene between sections, so each change plays on its
-     own before the next card arrives. */
-  main > section + section:not(#hero) { margin-top: 45svh; }
-  :root { --hero-h: 250svh; } /* the brain-out moment stays pinned a little longer */
-  #work { align-items: flex-end; }
-  #work .card { top: auto; bottom: 5svh; }
-  /* Keep the pinned card short: only the role for the figure on screen. */
-  #work .lead { display: none; }
-  #what .steps span { display: none; } /* step titles only: room for the network above */
-  :root { --hold: 70svh; }
-  .pin { align-items: flex-end; justify-content: center; padding: 0 4vw 5svh; }
-  .role-nav { margin-top: 0.5rem; padding-top: 0.6rem; font-size: 0.74rem; }
-  .roles .when { font-size: 0.68rem; }
-  #work h2 { margin-bottom: 0.4rem; }
-  .panel { align-items: flex-end; padding: 0 4vw 5svh; }
-  .panel--left, .panel--right { justify-content: center; }
-  .hero-pin { padding: 0 4vw 7svh; }
-  .panel--center { padding-bottom: 8svh; }
-  .dots { display: none; }
-  .tools { gap: 0.6rem; margin-bottom: 0.8rem; }
-  .chips { gap: 0.3rem; }
-  .chips li { padding: 0.2rem 0.55rem; font-size: 0.74rem; }
-  #toolkit h3 { font-size: 0.64rem; margin-bottom: 0.3rem; }
-  .creds { gap: 0.8rem; padding-top: 0.7rem; }
-  .cred-list { gap: 0.4rem; }
-  .cred-list b { font-size: 0.8rem; }
-  .cred-list span { font-size: 0.7rem; }
-  .cred-list span { display: none; } /* names only on phones: room for the scene above */
-  .chips .chip--more { display: none; }
-  #toolkit h2 { margin-bottom: 0.5rem; }
-  .creds { grid-template-columns: 1.3fr 1fr; }
-
-  .backdrop-name > span { font-size: 17vw; padding-top: 7svh; }
-  .tagline { font-size: 1.35rem; }
-  .scroll-hint { margin-top: 2.5svh; }
-
-  .card {
-    width: 100%;
-    padding: 1.1rem 1.15rem;
-    border-radius: 16px;
-    background: rgba(10, 12, 20, 0.58);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-  }
-  .eyebrow { font-size: 0.68rem; margin-bottom: 0.5rem; }
-  h2 { font-size: 1.28rem; margin-bottom: 0.6rem; }
-  .lead { font-size: 0.9rem; line-height: 1.45; margin-bottom: 0.8rem; }
-  .steps li, .roles li { padding: 0.5rem 0; }
-  .steps strong, .roles strong { font-size: 0.92rem; }
-  .steps span, .roles li > span:not(.when) { font-size: 0.8rem; line-height: 1.4; }
-  .steps li { grid-template-columns: 1.8rem 1fr; }
-  .role::before { top: 0.75rem; bottom: 0.7rem; }
-  .flow { margin-bottom: 0.8rem; }
-  .flow li { grid-template-columns: 2.1rem 1fr; gap: 0.7rem; padding: 0.35rem 0; }
-  .flow-ico { width: 2.1rem; height: 2.1rem; }
-  .flow-ico svg { width: 1.05rem; height: 1.05rem; }
-  .flow li:not(:last-child)::after { left: calc(1.05rem - 1px); top: calc(50% + 1.05rem); height: calc(100% - 2.1rem + 0.01px); }
-  .flow-txt { font-size: 0.88rem; }
-  .flow-txt small { font-size: 0.6rem; }
-  .big { font-size: 2.7rem; }
-  .links { margin: 1.3rem 0; }
-  .stats { grid-template-columns: repeat(2, 1fr); gap: 0.45rem; margin-bottom: 0.9rem; }
-  .stats div { padding: 0.5rem 0.6rem; }
-  .projects { grid-template-columns: 1fr; gap: 0.55rem; margin-bottom: 0.8rem; }
-  .projects li { padding-top: 0.5rem; }
-  .projects strong { font-size: 0.9rem; }
-  .projects li > span:not(.when) { font-size: 0.78rem; }
-  .edu { font-size: 0.72rem; margin-bottom: 0.9rem; }
-}
-
-/* ---------- Phones: landscape (short screens) ---------- */
-@media (orientation: landscape) and (max-height: 500px) {
-  #work .card { position: static; } /* taller than the screen: let it scroll */
-  .panel, .pin { padding: 5svh 5vw; }
-  :root { --hold: 60svh; }
-  .card { width: min(56vw, 480px); padding: 1rem 1.2rem; }
-  .eyebrow { font-size: 0.66rem; margin-bottom: 0.4rem; }
-  h2 { font-size: 1.2rem; margin-bottom: 0.5rem; }
-  .lead { font-size: 0.85rem; margin-bottom: 0.6rem; }
-  .steps li, .roles li { padding: 0.4rem 0; }
-  .steps span, .roles li > span:not(.when) { font-size: 0.78rem; }
-  .flow li { padding: 0.25rem 0; }
-  .flow-txt { font-size: 0.82rem; }
-  .big { font-size: 2.6rem; }
-  .dots { right: 10px; gap: 10px; }
-  .hero-pin { padding-bottom: 4svh; }
-  .backdrop-name > span { font-size: 6.5vw; padding-top: 4svh; }
-  .scroll-hint { display: none; }
-  .panel--center { padding-bottom: 4svh; }
-  .big { font-size: 2.2rem; margin-bottom: 0; }
-  .say { margin-bottom: 0.2rem; }
-  .say-name { font-size: 1.3rem; }
-  .panel--center .links { margin: 0.8rem 0 0.4rem; }
-  .panel--center .fine { margin: 0; }
-  .card--wide { width: min(72vw, 640px); }
-  .stats dt { font-size: 1.1rem; }
-  .projects li > span:not(.when) { font-size: 0.74rem; }
-}
-
-/* How to say the name: big "Shaik", its pronunciation, and a button to hear it. */
-.say { display: inline-flex; align-items: baseline; gap: 0.6rem; margin: 0 0 0.6rem; }
-.say-name { font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 700; letter-spacing: -0.01em; }
-.say-ipa { font-size: 0.95rem; color: var(--muted); font-family: ui-serif, Georgia, serif; }
-.say-btn {
-  align-self: center; display: grid; place-items: center;
-  width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 50%;
-  color: var(--cyan); background: rgba(77, 226, 255, 0.08);
-  border: 1px solid rgba(77, 226, 255, 0.35); cursor: pointer;
-  transition: background 0.3s, transform 0.3s var(--ease);
-}
-.say-btn:hover, .say-btn:focus-visible { background: rgba(77, 226, 255, 0.18); transform: scale(1.06); outline: none; }
-
-/* Short portrait phones (iPhone SE): a tighter contact screen, so the globe
-   above it keeps some room. */
-@media (max-width: 767px) and (orientation: portrait) and (max-height: 700px) {
-  #contact .big { font-size: 2.05rem; }
-  #contact .links { gap: 0.5rem; margin: 0.9rem 0 0.7rem; }
-  #contact .links a { padding: 0.5rem 0.95rem; font-size: 0.85rem; }
-  #contact .addr { font-size: 0.8rem; }
-}
-
-/* ---------- Top action bar + contact form (dialog) ---------- */
-/* Self-contained block: LinkedIn / Resume pills fixed at the top-right, and
-   the "Send me a message" dialog in the contact section (see src/contact.js). */
-.topbar {
-  position: fixed;
-  top: 20px;
-  right: 28px;
-  z-index: 4;
-  display: flex;
-  gap: 0.55rem;
-}
-.topbar-btn,
-.contact-open,
-.contact-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font: 600 0.88rem/1 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  letter-spacing: 0.01em;
-  color: var(--ink);
-  text-decoration: none;
-  padding: 0.62rem 1.05rem;
-  background: rgba(10, 12, 20, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  cursor: pointer;
-  transition: border-color 0.3s, background 0.3s, color 0.3s;
-}
-.topbar-btn:hover, .topbar-btn:focus-visible,
-.contact-open:hover, .contact-open:focus-visible,
-.contact-actions button:hover, .contact-actions button:focus-visible {
-  border-color: var(--cyan);
-  background: rgba(77, 226, 255, 0.1);
-  outline: none;
-}
-.topbar-ico { color: var(--cyan); font-weight: 800; }
-
-/* Contact: the button under the links; the form opens as a modal dialog. */
-.contact-cta { margin: -0.6rem 0 1.2rem; }
-.contact-open {
-  font-size: 0.95rem;
-  padding: 0.75rem 1.4rem;
-  color: #fff;
-  border-color: rgba(77, 226, 255, 0.45);
-  background: rgba(77, 226, 255, 0.08);
-}
-.contact-open::before { content: '✉'; color: var(--cyan); font-weight: 400; }
-
-.contact-dialog {
-  width: min(480px, calc(100vw - 2rem));
-  max-height: calc(100svh - 2rem);
-  padding: 0;
-  color: #e6eaf2;
-  background: rgba(8, 10, 18, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 20px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.25);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  text-align: left;
-  overflow: auto;
-}
-.contact-dialog::backdrop { background: rgba(3, 4, 8, 0.6); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
-.contact-form { display: grid; gap: 0.85rem; padding: clamp(1.3rem, 3vw, 2rem); margin: 0; }
-.contact-title { margin: 0; font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; }
-.contact-sub { margin: -0.4rem 0 0.2rem; color: #b4bccd; font-size: 0.9rem; }
-.contact-field { display: grid; gap: 0.35rem; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #b4bccd; }
-.contact-field input,
-.contact-field textarea {
-  width: 100%;
-  font: 400 1rem/1.4 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  letter-spacing: normal;
-  text-transform: none;
-  color: #fff;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
-  padding: 0.7rem 0.85rem;
-  transition: border-color 0.2s, background 0.2s;
-}
-.contact-field textarea { resize: vertical; min-height: 7.5rem; }
-.contact-field input:focus,
-.contact-field textarea:focus { outline: none; border-color: var(--cyan); background: rgba(77, 226, 255, 0.05); }
-.contact-status { margin: 0; min-height: 1.3em; font-size: 0.9rem; color: #b4bccd; }
-.contact-status:empty { display: none; }
-.contact-status[data-state="sent"] { color: var(--cyan); }
-.contact-status[data-state="error"] { color: #ffb4b4; }
-.contact-status a { color: var(--cyan); }
-.contact-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.2rem; }
-.contact-actions .contact-send {
-  color: #05060a;
-  background: var(--cyan);
-  border-color: var(--cyan);
-  padding-inline: 1.5rem;
-}
-.contact-actions .contact-send:hover,
-.contact-actions .contact-send:focus-visible { background: #8beeff; border-color: #8beeff; }
-.contact-actions .contact-send:disabled { opacity: 0.6; cursor: progress; }
-
-/* Portrait phones: small pills; the name moves down a touch to clear them. */
-@media (max-width: 767px) and (orientation: portrait) {
-  .topbar { top: 8px; right: 10px; gap: 0.4rem; }
-  .topbar-btn { font-size: 0.78rem; padding: 0.4rem 0.72rem; gap: 0.3rem; }
-  /* The centred name starts just under the pills (its text box clears them). */
-  .backdrop-name > span { padding-top: calc(7svh + 8px); }
-  .contact-cta { margin: -0.4rem 0 0.9rem; }
-  .contact-open { font-size: 0.88rem; padding: 0.6rem 1.1rem; }
-  .contact-dialog { width: calc(100vw - 1rem); max-height: calc(100svh - 1rem); border-radius: 16px; }
-  .contact-form { padding: 1.15rem; gap: 0.7rem; }
-  .contact-field textarea { min-height: 6rem; }
-}
-/* Landscape phones: compact pills clear of the small name at the top-left. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .topbar { top: 10px; right: 14px; }
-  .topbar-btn { font-size: 0.78rem; padding: 0.4rem 0.75rem; }
-  .contact-form { gap: 0.55rem; padding: 1rem 1.2rem; }
-  .contact-field textarea { min-height: 4.5rem; }
-}
-/* Short portrait phones (iPhone SE): a smaller button keeps room for the globe. */
-@media (max-width: 767px) and (orientation: portrait) and (max-height: 700px) {
-  .contact-cta { margin: -0.2rem 0 0.6rem; }
-  .contact-open { font-size: 0.82rem; padding: 0.5rem 0.95rem; }
+@media (max-width: 420px) {
+  .hero h1 { font-size: 2.6rem; }
+  .pitch { font-size: 1.3rem; }
+  .actions { gap: 0.5rem; margin-top: 0.9rem; }
+  .btn { padding: 0.55rem 0.95rem; font-size: 0.9rem; }
+  .shake-slot { width: 120px; }
 }
