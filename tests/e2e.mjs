@@ -552,6 +552,8 @@ await check('projects: led by People Unification, framed as work inside the $3.5
   for (const want of [/Red account/i, /orchestration/i, /use cases/i, /Bulk API/, /Contact data/, /training data/, /briefing/]) {
     assert.ok(titles.some((t) => want.test(t)), `no project card for ${want}`);
   }
+  const orch = await page.locator('.card-built', { hasText: 'orchestration' }).innerText();
+  assert.match(orch, /Salesforce[\s\S]*rule[\s\S]*CTA[\s\S]*timeline[\s\S]*back to Salesforce/i);
   assert.doesNotMatch(await page.content(), /I turn customer workflows into AI agents/);
   await ctx.close();
 });
