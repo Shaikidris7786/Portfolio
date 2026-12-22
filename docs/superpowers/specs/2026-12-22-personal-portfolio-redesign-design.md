@@ -1,6 +1,6 @@
 # Personal portfolio redesign: "Shaik, said like milkshake"
 
-Date: 2026-12-22 · Status: draft for Shaik's approval (look and approach approved in chat; 3D milkshake added at his request)
+Date: 2026-12-22 · Status: approved by Shaik in chat (milkshake + doodles; robot decision deferred)
 
 ## Intent
 
@@ -86,8 +86,10 @@ transforms, desktop pointer only, off for reduced motion).
 
 ### Look
 
-- **Paper:** warm off-white background (around `#FBF6EE`), a faint paper grain
-  (tiny inline SVG noise, low opacity). Ink text around `#1F1A17`.
+- **Light, easy on the eyes (Shaik's ask: white or mid-light, not bluish):**
+  near-white warm background (around `#FDFBF7`; surfaces `#FFFFFF`, faint warm
+  grey lines), with at most a barely visible paper grain. **No blue tints
+  anywhere** in backgrounds or greys (use warm neutrals). Ink text around `#1F1A17`.
 - **Accents:** strawberry pink (around `#E9789A`, light `#F8D3DD`) and mint
   (around `#9FD8C2`); cocoa brown (around `#6B4A3A`) for small details.
   Colours used flat; no gradients on text.
@@ -97,7 +99,7 @@ transforms, desktop pointer only, off for reduced motion).
   One handwritten face for margin notes only (e.g. *Caveat*), used sparingly.
 - **Hand-made marks:** hand-drawn style SVG doodles (wobbly strokes, not
   perfect geometry): the milkshake mark, arrows pointing at things with
-  margin notes ("← yes, like the drink"), highlighter swipes behind key
+  margin notes ("← as in milkshake"), highlighter swipes behind key
   numbers, underline squiggles on links, a sticky-note "Now" card slightly
   rotated. Doodles are inline SVG authored for this site.
 - **Layout:** left-aligned, editorial, generous margins, max content width
@@ -109,7 +111,7 @@ transforms, desktop pointer only, off for reduced motion).
    milkshake doodle; links Work · Built · About · Contact (jump links);
    a "Resume ↓" download button. Collapses to a small menu on phones.
 2. **Hero (first screen):**
-   - "Hi, I'm **Shaik**" + pronunciation: "/ʃeɪk/ — said like milk*shake*",
+   - "Hi, I'm **Shaik**" + pronunciation: "Shaik, as in milk*shake*" (/ʃeɪk/),
      with the existing speaker button that says "Shake".
    - One bold line about what he does: his own, already-live tagline
      *"I turn customer workflows into AI agents."* (no new draft).
@@ -173,6 +175,24 @@ transforms, desktop pointer only, off for reduced motion).
 Target length: about 4–5 laptop screens with details closed; on phones longer
 but every section short.
 
+### Making the scroll feel light (Shaik: avoid heavy scroll, or make it not feel heavy)
+
+- **Chapters you can see:** a slim sticky index on desktop (left margin or
+  header) listing the sections, highlighting where you are, with a thin
+  progress line; click to jump. On phones, the header shows the current
+  chapter name and a tap opens the index.
+- **Every section fits one screen** with its details closed, and opens with a
+  one-line summary a skimmer can stop at (the "headline first" rule).
+- **Depth on demand:** experience rows and project cards open in place
+  (`<details>`); nothing long is shown by default.
+- **Sideways where it helps:** on phones, project cards scroll sideways in a
+  snap row instead of stacking into a tall column.
+- **Small rewards while scrolling:** doodles draw themselves in (stroke
+  animation) the first time a section appears, and the milkshake gives a tiny
+  wobble when you pass it; off for reduced motion.
+- **Easy way back:** "back to top" (a tiny milkshake) after the first screen.
+- No scroll-jacking or pinned sections: normal scrolling throughout.
+
 ### The 3D milkshake
 
 - Three.js, one canvas inside the hero's right column (not fixed, not full
@@ -220,6 +240,11 @@ drafted opinion/voice text is flagged for Shaik.
   open/close; contact dialog still posts (existing check kept); milkshake
   canvas renders or falls back; no horizontal overflow; page height within
   the target with details closed; metadata checks updated.
+
+## Deferred
+
+- Whether to bring back the robot (as a small 3D cartoon in the new style,
+  e.g. beside How I work). Decided later; nothing in this build blocks it.
 
 ## Content Shaik still needs to send (site ships without, slots ready)
 
