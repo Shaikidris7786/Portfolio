@@ -25,7 +25,7 @@ export function sprinkleStep(s, dt) {
 
 // onLost: called if the browser drops the WebGL context; the scene has
 // already removed itself so the drawn milkshake shows again.
-export async function mountMilkshake(container, { THREE, reducedMotion = false, dark = false, onLost = () => {} }) {
+export async function mountMilkshake(container, { THREE, reducedMotion = false, dark = false, onLost = () => {}, onTap = () => {} }) {
   const canvas = document.createElement('canvas');
   canvas.className = 'shake-canvas';
   canvas.setAttribute('aria-hidden', 'true');
@@ -191,20 +191,21 @@ export async function mountMilkshake(container, { THREE, reducedMotion = false, 
   document.addEventListener('visibilitychange', onVis);
 
   // ---------- Input: drag to spin, tap to shake ----------
-  let downX = 0, lastX = 0, moved = 0;
+  let downX = 0, downY = 0, lastX = 0, moved = 0;
   canvas.addEventListener('pointerdown', (e) => {
-    dragging = true; downX = lastX = e.clientX; moved = 0;
+    if (e.button !== 0) return;
+    dragging = true; downX = lastX = e.clientX; downY = e.clientY; moved = 0;
     canvas.setPointerCapture?.(e.pointerId);
     wake();
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     angle += (e.clientX - lastX) * 0.012;
-    moved = Math.max(moved, Math.abs(e.clientX - downX));
+    moved = Math.max(moved, Math.hypot(e.clientX - downX, e.clientY - downY));
     lastX = e.clientX;
     wake();
   });
-  const end = () => { if (dragging && moved < 6) doShake(); dragging = false; };
+  const end = () => { const tap = dragging && moved < 6; dragging = false; if (tap) { doShake(); onTap(); } };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', () => { dragging = false; });
 

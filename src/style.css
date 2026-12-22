@@ -148,6 +148,8 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 .polaroid figcaption { position: absolute; left: 6px; right: 6px; bottom: 5px; font: 500 0.9rem/1.1 var(--hand); color: var(--ink-2); }
 .note { font: 600 1.35rem var(--hand); color: var(--cocoa); margin: 0; }
 .note--shake { position: absolute; right: 0; bottom: 8%; transform: rotate(-4deg); }
+.note small { display: none; }
+.js .note small { display: block; text-align: right; font-size: 0.85em; font-weight: 500; line-height: 1; }
 
 /* ---------- Hand-drawn bits ---------- */
 .doodle { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }

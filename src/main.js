@@ -121,6 +121,17 @@ function hasWebGL() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); }
   catch { return false; }
 }
+// A tap or Enter shakes it, then opens the games. Their code downloads on the
+// first sign of interest; if it can't, the milkshake simply shakes.
+let gamesSoon = 0;
+const loadGames = () => import('./games/index.js');
+function playGames() {
+  if (gamesSoon) return;
+  gamesSoon = setTimeout(async () => {
+    try { (await loadGames()).openGames({ returnTo: slot, calm: reduced }); } catch { /* offline: it still shook */ }
+    gamesSoon = 0;
+  }, reduced ? 0 : 450);
+}
 async function mount3D() {
   if (!slot) return;
   try {
@@ -128,7 +139,7 @@ async function mount3D() {
     const [THREE, { mountMilkshake }] = await Promise.all([import('../vendor/three.min.js'), import('./milkshake.js')]);
     const doodleShake = shakeIt;
     const shake = await mountMilkshake(slot, {
-      THREE, reducedMotion: reduced, dark: isDark(),
+      THREE, reducedMotion: reduced, dark: isDark(), onTap: playGames,
       onLost: () => { shakeIt = doodleShake; delete window.__portfolio.shake; window.__portfolio.shakeFallback = true; },
     });
     shake.setDark(isDark()); // in case it was switched while loading
@@ -139,12 +150,13 @@ async function mount3D() {
   }
 }
 if (slot) {
-  slot.addEventListener('click', (e) => { if (!slot.classList.contains('has-3d')) shakeIt(); });
+  slot.addEventListener('click', (e) => { if (!slot.classList.contains('has-3d')) { shakeIt(); playGames(); } });
+  for (const type of ['pointerdown', 'focus']) slot.addEventListener(type, () => loadGames().catch(() => {}), { once: true });
   slot.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); shakeIt(); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) { shakeIt(); playGames(); } }
   });
   addEventListener('keydown', (e) => {
-    if (e.key !== 's' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key !== 's' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target.closest?.('input, textarea, select, [contenteditable], dialog')) return;
     shakeIt();
   });

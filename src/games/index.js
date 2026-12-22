@@ -1,0 +1,148 @@
+// The games pop-up: pick one, play with one tap or the spacebar, see your
+// score, go on to a different one. Loaded the first time someone wants to play.
+import { W, H, palette } from './draw.js';
+import { createOrder } from './order.js';
+import { create as stack } from './stack.js';
+import { create as pour } from './pour.js';
+import { create as clean } from './clean.js';
+import { create as sprinkle } from './catch.js';
+
+const svg = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg>`;
+const GAMES = {
+  stack: { name: 'Stack the Shake', line: 'Drop scoops. Don’t topple.', hint: 'Tap or press space to drop the scoop.', create: stack, icon: svg('M8 21h16l-2 8H10zM9 20a7 5 0 0 1 14 0M10 14a6 5 0 0 1 12 0M11.500 9a4.500 4.500 0 0 1 9 0') },
+  pour: { name: 'Perfect Pour', line: 'Hold, then let go at the line.', hint: 'Hold to pour, let go at the line.', create: pour, icon: svg('M8 11l2.500 18h11L24 11M7 19h18M16 3v13') },
+  clean: { name: 'Clean the Data', line: 'Blend only the duplicates.', hint: 'Same person as the one before? Tap or press space.', create: clean, icon: svg('M4 6h14v18H4zM14 10h14v18H14zM21 15.500a2.500 2.500 0 1 0 .1 0M17 24q4-5 8 0') },
+  catch: { name: 'Sprinkle Catch', line: 'Turn the cup. Dodge chillies.', hint: 'Tap or press space to turn the cup around.', create: sprinkle, icon: svg('M7 19h18l-3 10H10zM10 4l2 4M20 3l-1 4M15 10l2 4M25 10l-2 3') },
+};
+const order = createOrder(Object.keys(GAMES));
+const SETTLE = 0.8;      // seconds of the ending to watch before the score
+const TAP_GUARD = 450;   // ms without tapping before the score's buttons work
+
+let bests = {};
+try { bests = JSON.parse(localStorage.getItem('games')) || {}; } catch { /* no saved scores */ }
+
+let dialog, q, styles, options = {}, raf = 0, quietSince = 0;
+const live = (window.__portfolio = window.__portfolio || {});
+live.game = null;
+
+function build() {
+  styles = new Promise((ok, fail) => {
+    const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./games.css', import.meta.url).href, onload: ok, onerror: fail });
+    document.head.append(link);
+  });
+  dialog = document.createElement('dialog');
+  dialog.className = 'games';
+  dialog.setAttribute('aria-labelledby', 'games-title');
+  dialog.innerHTML = `
+    <header><h2 id="games-title">Pick a game</h2><p class="game-score"></p><button class="game-close" type="button" aria-label="Close the games">✕</button></header>
+    <div class="game-menu">
+      ${Object.entries(GAMES).map(([id, g]) => `<button class="game-pick" type="button" data-game="${id}">${g.icon}<b>${g.name}</b><span>${g.line}</span><small></small></button>`).join('')}
+      <button class="game-pick game-pick--any" type="button" data-game="any"><b>Surprise me</b></button>
+    </div>
+    <div class="game-stage" hidden>
+      <canvas role="img"></canvas>
+      <div class="game-over" hidden><p class="game-why"></p><p class="game-total"></p><p class="game-best"></p>
+        <button class="btn game-next" type="button"></button>
+        <div><button class="game-again" type="button">Play again</button><button class="game-all" type="button">All games</button></div></div>
+    </div>
+    <p class="game-hint" role="status" hidden></p>`;
+  document.body.append(dialog);
+  q = (s) => dialog.querySelector(s);
+
+  dialog.addEventListener('close', () => { stop(); options.returnTo?.focus({ preventScroll: true }); });
+  dialog.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.matches('.game-close')) return dialog.close();
+    if (b.closest('.game-over') && performance.now() - quietSince < TAP_GUARD) { quietSince = performance.now(); return; }
+    if (b.dataset.game) return start(b.dataset.game === 'any' ? order.next() : b.dataset.game);
+    if (b.matches('.game-next')) start(b.dataset.next);
+    if (b.matches('.game-again')) start(live.game.id);
+    if (b.matches('.game-all')) menu();
+  });
+
+  // One control for every game: press, and for pouring, release.
+  const canvas = q('canvas');
+  const press = () => live.game?.state.press();
+  const release = () => live.game?.state.release();
+  canvas.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); press(); } });
+  for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, release);
+  dialog.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key !== ' ' || !playing()) return;
+    if (e.target.closest('.game-close')) return;
+    e.preventDefault();
+    if (!e.repeat) press();
+  });
+  dialog.addEventListener('keyup', (e) => { if (e.key === ' ') { if (playing() && !e.target.closest('.game-close')) e.preventDefault(); release(); } });
+}
+
+const playing = () => live.game && q('.game-over').hidden;
+
+export async function openGames(opts = {}) {
+  options = opts;
+  if (!dialog) build();
+  try { await styles; } catch (e) { dialog.remove(); dialog = null; throw e; }
+  if (dialog.open) return;
+  dialog.showModal();
+  menu();
+}
+
+function menu() {
+  stop();
+  q('h2').textContent = 'Pick a game';
+  q('.game-score').textContent = '';
+  q('.game-menu').hidden = false;
+  q('.game-stage').hidden = q('.game-hint').hidden = true;
+  for (const b of dialog.querySelectorAll('.game-pick small')) { const best = bests[b.parentElement.dataset.game]; b.textContent = best ? `Best ${best}` : ''; }
+  q('.game-pick').focus();
+}
+
+function start(id) {
+  stop();
+  order.played(id);
+  const def = GAMES[id], state = def.create({ calm: options.calm });
+  live.game = { id, state };
+  q('h2').textContent = def.name;
+  q('.game-menu').hidden = q('.game-over').hidden = true;
+  q('.game-stage').hidden = q('.game-hint').hidden = false;
+  const canvas = q('canvas');
+  canvas.setAttribute('aria-label', `${def.name}. ${def.hint}`);
+  canvas.tabIndex = -1;
+  canvas.focus({ preventScroll: true });
+  const scale = Math.min(devicePixelRatio || 1, 2) * Math.max(1, canvas.clientWidth / W);
+  canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
+  const g = canvas.getContext('2d');
+  let last = performance.now(), ended = 0, shown = '', theme, pal;
+  const frame = (now) => {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.034, Math.max(0, (now - last) / 1000)); last = now;
+    if (theme !== document.documentElement.dataset.theme || !pal) { theme = document.documentElement.dataset.theme; pal = palette(); }
+    state.update(dt);
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.clearRect(0, 0, W, H);
+    state.draw(g, pal);
+    const line = `Score ${state.score}`;
+    if (shown !== line) q('.game-score').textContent = shown = line;
+    const hint = state.note || def.hint;
+    if (q('.game-hint').textContent !== hint) q('.game-hint').textContent = hint;
+    if (state.over && (ended += dt) > SETTLE) { cancelAnimationFrame(raf); raf = 0; finish(id, state); }
+  };
+  raf = requestAnimationFrame(frame);
+}
+
+function finish(id, state) {
+  const best = bests[id] || 0, isBest = state.score > best;
+  if (isBest) { bests[id] = state.score; try { localStorage.setItem('games', JSON.stringify(bests)); } catch { /* kept for this visit */ } }
+  q('.game-why').textContent = state.reason;
+  q('.game-total').textContent = `Score ${state.score}`;
+  q('.game-best').textContent = isBest ? 'New best!' : `Best ${best}`;
+  const next = order.next(), b = q('.game-next');
+  b.dataset.next = next;
+  b.textContent = `Next game: ${GAMES[next].name}`;
+  q('.game-over').hidden = false;
+  quietSince = performance.now();
+  b.focus({ preventScroll: true });
+}
+
+function stop() { cancelAnimationFrame(raf); raf = 0; live.game = null; }

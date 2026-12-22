@@ -697,6 +697,173 @@ await check('lazy: the 3D code only downloads once the milkshake is on screen', 
   await ctx.close();
 });
 
+// ---------- The milkshake games ----------
+const openGames = async (page) => {
+  await page.locator('#shake-slot').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('dialog.games[open] .game-pick').first().waitFor({ timeout: 5000 });
+};
+const lose = (page) => page.evaluate(() => { const g = window.__portfolio.game.state; g.reason = 'Test over.'; g.over = true; });
+const gameId = (page) => page.evaluate(() => window.__portfolio.game.id);
+
+for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE]]) {
+  await check(`games, ${label}: clicking the milkshake opens the picker, downloaded only then`, async () => {
+    const { ctx, page, errors } = await open(opts);
+    const got = [];
+    page.on('request', (r) => { if (/\/games\//.test(r.url())) got.push(r.url()); });
+    await waitShake(page);
+    assert.equal(got.length, 0);
+    const slot = page.locator('#shake-slot canvas');
+    if (opts.hasTouch) await slot.tap(); else await slot.click();
+    await page.locator('dialog.games[open]').waitFor({ timeout: 5000 });
+    assert.ok(got.length > 0);
+    const names = await page.locator('.game-pick').allInnerTexts();
+    assert.equal(names.length, 5);
+    for (const want of [/Stack the Shake/, /Perfect Pour/, /Clean the Data/, /Sprinkle Catch/, /Surprise me/]) assert.ok(names.some((n) => want.test(n)), `${want}`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}
+
+await check('games: dragging or right-clicking the milkshake does not open them', async () => {
+  const { ctx, page } = await open();
+  await waitShake(page);
+  const b = await page.locator('#shake-slot canvas').boundingBox();
+  const x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.click(x, y, { button: 'right' });
+  for (const [dx, dy] of [[90, 0], [0, 90]]) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 5 }); await page.mouse.up(); }
+  await page.waitForTimeout(900);
+  assert.equal(await page.locator('dialog.games[open]').count(), 0);
+  await ctx.close();
+});
+
+await check('games: lose one, see the score, and the next is always a different one', async () => {
+  const { ctx, page, errors } = await open();
+  await openGames(page);
+  await page.getByRole('button', { name: /Perfect Pour/ }).click();
+  const seen = [await gameId(page)];
+  assert.equal(seen[0], 'pour');
+  for (let i = 0; i < 3; i++) {
+    await lose(page);
+    const next = page.getByRole('button', { name: /^Next game/ });
+    await next.waitFor({ timeout: 4000 });
+    assert.match(await page.locator('.game-over').innerText(), /Test over\.[\s\S]*Score/i);
+    await page.waitForTimeout(500);
+    await next.click();
+    seen.push(await gameId(page));
+  }
+  assert.deepEqual([...seen].sort(), ['catch', 'clean', 'pour', 'stack']);
+  await lose(page);
+  await page.getByRole('button', { name: /Play again/ }).waitFor();
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: /Play again/ }).click();
+  assert.equal(await gameId(page), seen[3]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('games: mouse, touch and spacebar all play', async () => {
+  for (const [opts, act] of [[{}, 'mouse'], [{}, 'space'], [PHONE, 'tap']]) {
+    const { ctx, page, errors } = await open(opts);
+    await openGames(page);
+    await page.getByRole('button', { name: /Sprinkle Catch/ }).click();
+    const dir = () => page.evaluate(() => window.__portfolio.game.state.dir);
+    await page.evaluate(() => { window.__portfolio.game.state.x = 180; });
+    const before = await dir();
+    if (act === 'mouse') await page.locator('.game-stage canvas').click();
+    if (act === 'space') await page.keyboard.press('Space');
+    if (act === 'tap') await page.locator('.game-stage canvas').tap();
+    assert.equal(await dir(), -before, act);
+    assert.equal(await page.evaluate(() => scrollY), 0, 'page scrolled');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+await check('games: holding space pours, letting go stops', async () => {
+  const { ctx, page, errors } = await open();
+  await openGames(page);
+  await page.getByRole('button', { name: /Perfect Pour/ }).click();
+  await page.keyboard.down('Space');
+  await page.waitForTimeout(350);
+  await page.keyboard.down('Space'); // key repeat
+  assert.equal(await page.evaluate(() => window.__portfolio.game.state.phase), 'pour');
+  await page.keyboard.up('Space');
+  await page.waitForTimeout(250);
+  assert.notEqual(await page.evaluate(() => window.__portfolio.game.state.phase), 'pour');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('games: frantic tapping when you lose does not skip your score', async () => {
+  const { ctx, page } = await open();
+  await openGames(page);
+  await page.getByRole('button', { name: /Stack the Shake/ }).click();
+  await page.keyboard.press('Space');
+  await lose(page);
+  const until = Date.now() + 2500;
+  while (Date.now() < until) { await page.keyboard.press('Space'); await page.waitForTimeout(70); }
+  assert.equal(await gameId(page), 'stack');
+  assert.ok(await page.locator('.game-over').isVisible());
+  await ctx.close();
+});
+
+await check('games: Escape closes, stops the game and returns to the milkshake; best score is kept', async () => {
+  const { ctx, page, errors } = await open();
+  await openGames(page);
+  await page.getByRole('button', { name: /Stack the Shake/ }).click();
+  await page.evaluate(() => { window.__portfolio.game.state.score = 7; });
+  await lose(page);
+  await page.locator('.game-over').waitFor();
+  assert.match(await page.locator('.game-over').innerText(), /new best/i);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('dialog.games[open]').count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'shake-slot');
+  assert.equal(await page.evaluate(() => window.__portfolio.game), null);
+  await page.reload();
+  await page.waitForFunction(() => window.__portfolio?.ready);
+  await openGames(page);
+  assert.match(await page.getByRole('button', { name: /Stack the Shake/ }).innerText(), /Best 7/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+for (const [label, opts] of [['320×568', devices['iPhone SE']], ['360×740', NARROW], ['landscape phone', { viewport: { width: 740, height: 360 }, isMobile: true, hasTouch: true }], ['desktop', {}]]) {
+  await check(`games, ${label}: picker, game and score all fit the screen`, async () => {
+    const { ctx, page } = await open(opts);
+    await openGames(page);
+    const fits = async (sel) => {
+      for (const r of await page.locator(sel).evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, innerWidth - b.right, innerHeight - b.bottom, b.height]; }))) {
+        assert.ok(r.slice(0, 4).every((v) => v >= -0.5) && r[4] > 10, `${sel} ${r.map(Math.round)}`);
+      }
+    };
+    await fits('.game-pick, .game-close');
+    await page.getByRole('button', { name: /Clean the Data/ }).click();
+    await fits('.game-stage canvas, .game-hint, .game-close');
+    await lose(page);
+    await page.locator('.game-over').waitFor();
+    await fits('.game-over button, .game-stage canvas');
+    await ctx.close();
+  });
+}
+
+await check('games: work without WebGL too, and a failed download is harmless', async () => {
+  const a = await open({}, () => { HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, { apply: (f, t, args) => (/webgl/.test(args[0]) ? null : Reflect.apply(f, t, args)) }); });
+  await a.page.waitForFunction(() => window.__portfolio?.shakeFallback);
+  await a.page.locator('#shake-slot').click();
+  await a.page.locator('dialog.games[open]').waitFor({ timeout: 5000 });
+  assert.deepEqual(a.errors, []);
+  await a.ctx.close();
+  const b = await open();
+  await waitShake(b.page);
+  await b.page.route('**/games/**', (r) => r.abort());
+  await b.page.locator('#shake-slot canvas').click();
+  await b.page.waitForTimeout(900);
+  assert.equal(await b.page.locator('dialog.games[open]').count(), 0);
+  assert.deepEqual(b.errors, []);
+  await b.ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(`# ran ${ran} of ${seen}`);
