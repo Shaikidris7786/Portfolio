@@ -63,7 +63,7 @@ for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE], ['360px phon
   await check(`${label}: first screen has name, pronunciation, current role and buttons`, async () => {
     const { ctx, page, errors } = await open(opts);
     const text = await page.locator('#top').innerText();
-    for (const want of [/Shaik/, /as in milk\s*shake/i, /Forward Deployed Engineer/, /Computer Use Agent/, /Whatfix/, /I turn customer workflows into AI agents\./]) assert.match(text, want);
+    for (const want of [/Shaik/, /as in milk\s*shake/i, /Forward Deployed Engineer/, /Computer Use Agent/, /Whatfix/, /Bring me your messiest customer problem\./]) assert.match(text, want);
     const vh = await page.evaluate(() => innerHeight);
     for (const sel of ['#top a[download="Shaik_Idris_Resume.pdf"]', '#top a[href="https://www.linkedin.com/in/shaikidris03"]', '#top a[href="mailto:skidris7786@gmail.com"]']) {
       const b = await page.locator(sel).boundingBox();
@@ -532,6 +532,20 @@ await check('graphics context lost: the drawn milkshake comes back', async () =>
   await page.locator('#shake-slot').focus();
   await page.keyboard.press('Enter');
   assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('projects: led by People Unification, framed as work inside the $3.5M book', async () => {
+  const { ctx, page } = await open();
+  const text = (await page.locator('#built').innerText()).replace(/\s+/g, ' ');
+  assert.match(text, /\$3\.5M/);
+  assert.doesNotMatch(text, /by hand|small tools/i);
+  const titles = await page.locator('.card-built h3').allInnerTexts();
+  assert.match(titles[0], /People Unification/);
+  for (const want of [/Red account/i, /orchestration/i, /use cases/i, /Bulk API/, /Contact data/, /training data/, /briefing/]) {
+    assert.ok(titles.some((t) => want.test(t)), `no project card for ${want}`);
+  }
+  assert.doesNotMatch(await page.content(), /I turn customer workflows into AI agents/);
   await ctx.close();
 });
 

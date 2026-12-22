@@ -172,6 +172,8 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 /* ---------- Built ---------- */
 .built-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
 .card-built { background: var(--card); border: 1.5px solid var(--ink); border-radius: 12px; padding: 1.1rem 1.2rem; box-shadow: 4px 4px 0 var(--line); }
+/* The largest project takes two columns once there are three. */
+@media (min-width: 1000px) { .card-built--lead { grid-column: span 2; } }
 .card-built .when { font-size: 0.8rem; color: var(--cocoa); margin: 0 0 0.3rem; letter-spacing: 0.04em; }
 .card-built p:last-child { margin: 0; color: var(--ink-2); font-size: 0.95rem; }
 .card-built b { color: var(--ink); }
