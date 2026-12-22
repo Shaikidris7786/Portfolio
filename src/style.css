@@ -115,9 +115,9 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 .shake-doodle .cherry { fill: #d8435e; }
 .shake-doodle .cream { fill: #fff; }
 .shake-doodle .straw { stroke: var(--pink); stroke-width: 4; }
-.polaroid { position: absolute; top: 0; left: 0; margin: 0; width: 120px; padding: 8px 8px 26px; background: var(--card); box-shadow: 0 6px 18px rgba(60, 40, 30, 0.12); transform: rotate(-6deg); text-align: center; }
+.polaroid { position: absolute; top: 0; left: 0; margin: 0; width: 120px; padding: 8px 8px 42px; background: var(--card); box-shadow: 0 6px 18px rgba(60, 40, 30, 0.12); transform: rotate(-6deg); text-align: center; }
 .initials { display: grid; place-items: center; aspect-ratio: 1; background: var(--mint-2); font: 700 2rem var(--serif); color: var(--cocoa); }
-.polaroid figcaption { position: absolute; left: 0; right: 0; bottom: 4px; font: 500 0.9rem var(--hand); color: var(--ink-2); }
+.polaroid figcaption { position: absolute; left: 6px; right: 6px; bottom: 5px; font: 500 0.9rem/1.1 var(--hand); color: var(--ink-2); }
 .note { font: 600 1.35rem var(--hand); color: var(--cocoa); margin: 0; }
 .note--shake { position: absolute; right: 0; bottom: 8%; transform: rotate(-4deg); }
 
