@@ -1,6 +1,7 @@
 // Smoke tests in a real browser. Serves the repo on a free port, drives the
 // page with Playwright (preinstalled).
 // Usage: node tests/e2e.mjs [screenshotDir]
+// ONLY=words runs just the checks whose name matches.
 // SHARD=1/3 runs every third check, so parts can run side by side.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -15,7 +16,7 @@ const { chromium } = require('playwright');
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const SHOTS = process.argv[2] || null;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
-const SECTIONS = ['top', 'now', 'work', 'numbers', 'built', 'how', 'toolkit', 'contact'];
+const SECTIONS = ['top', 'now', 'work', 'numbers', 'built', 'play', 'how', 'toolkit', 'contact'];
 const { devices } = require('playwright');
 
 const server = http.createServer(async (req, res) => {
@@ -33,10 +34,21 @@ const URL_ = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch();
 let failures = 0;
 
-async function open(opts = {}, init) {
+// The milkshake follows the time in Hyderabad, so tests pick theirs: 3:30 pm
+// there unless a check sets `now`. The clock keeps running from that moment.
+const AFTERNOON = '2026-12-22T10:00:00Z', MORNING = '2026-12-22T03:00:00Z', MIDNIGHT = '2026-12-22T19:00:00Z';
+const setClock = (iso) => {
+  const Real = Date, off = Real.parse(iso) - Real.now();
+  globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + off); } static now() { return Real.now() + off; } };
+};
+async function open({ now = AFTERNOON, ...opts } = {}, init) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...opts });
+  ctx.setDefaultTimeout(8000);
   const page = await ctx.newPage();
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  // Never touch the real site from a test: a check that needs an answer gives one.
+  await page.route('https://shaik-idris.netlify.app/**', (r) => r.abort());
+  await page.addInitScript(setClock, now);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   if (init) await page.addInitScript(init);
@@ -56,6 +68,7 @@ const [SHARD, SHARDS] = (process.env.SHARD || '1/1').split('/').map(Number);
 let seen = 0, ran = 0;
 
 async function check(name, fn) {
+  if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
   if (seen++ % SHARDS !== SHARD - 1) return;
   ran++;
   try { await fn(); console.log(`ok - ${name}`); }
@@ -172,7 +185,7 @@ await check('contact form: opens a Netlify form in a dialog and sends it', async
   await form.locator('[name="email"]').fill('test@example.com');
   await form.locator('[name="message"]').fill('Hello there, shall we shake things up?');
   await form.locator('button[type="submit"]').click();
-  await page.waitForFunction(() => /on its way/.test(document.querySelector('.contact-status')?.textContent || ''), null, { timeout: 3000 });
+  await page.waitForFunction(() => /on its way/.test(document.querySelector('#contact-dialog .contact-status')?.textContent || ''), null, { timeout: 3000 });
   assert.equal(posts.length, 1, `posts: ${posts.length}`);
   assert.match(posts[0].body, /(^|&)form-name=contact(&|$)/);
   assert.match(posts[0].body, /email=test%40example\.com/);
@@ -842,7 +855,7 @@ for (const [label, opts] of [['320×568', devices['iPhone SE']], ['360×740', NA
     await fits('.game-stage canvas, .game-hint, .game-close');
     await lose(page);
     await page.locator('.game-over').waitFor();
-    await fits('.game-over button, .game-stage canvas');
+    await fits('.game-over button:not([hidden]), .game-stage canvas');
     await ctx.close();
   });
 }
@@ -862,6 +875,236 @@ await check('games: work without WebGL too, and a failed download is harmless', 
   assert.equal(await b.page.locator('dialog.games[open]').count(), 0);
   assert.deepEqual(b.errors, []);
   await b.ctx.close();
+});
+
+// ---------- Try my job, the wall, the receipt, the losers' board ----------
+const forms = async (page, status = 200) => {
+  const posts = [];
+  await page.route('https://shaik-idris.netlify.app/', (r) => { posts.push(new URLSearchParams(r.request().postData() || '')); return r.fulfill({ status, body: 'ok' }); });
+  return posts;
+};
+const toy = async (page, name) => { await scrollTo(page, 'play'); await page.getByRole('button', { name }).click(); };
+
+await check('mess machine: a mess goes in, a plan comes out, and it reaches the contact form', async () => {
+  const { ctx, page, errors } = await open();
+  const posts = await forms(page);
+  await toy(page, 'Blend my mess');
+  const d = page.locator('dialog.mess[open]');
+  await d.waitFor();
+  await d.getByRole('button', { name: 'Blend it' }).click();
+  assert.equal(await d.locator('.plan').isVisible(), false, 'an empty mess is not blended');
+  const mess = 'Half our contacts are duplicates <b>& nobody</b> knows why';
+  await d.locator('textarea').fill(mess);
+  await d.getByRole('button', { name: 'Blend it' }).click();
+  await d.locator('.plan').waitFor({ timeout: 5000 });
+  const plan = await d.locator('.plan').innerText();
+  for (const want of [/dirty data mess/i, /Who I'd sit with/i, /What I'd look for/i, /What I'd fix first/i]) assert.match(plan, want);
+  assert.equal(posts.length, 0, 'nothing sent before they choose to');
+  await d.getByRole('button', { name: /Send it to Shaik/ }).click();
+  const c = page.locator('#contact-dialog');
+  await c.waitFor();
+  assert.ok((await c.locator('[name="message"]').inputValue()).includes(mess));
+  await c.locator('[name="name"]').fill('A'); await c.locator('[name="email"]').fill('a@example.com');
+  await c.locator('button[type="submit"]').click();
+  await page.waitForFunction(() => /on its way/.test(document.querySelector('#contact-dialog .contact-status').textContent));
+  assert.equal(posts[0].get('form-name'), 'contact');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+await check('mess machine: the hero line opens it too, and the examples work', async () => {
+  const { ctx, page, errors } = await open(PHONE);
+  await page.locator('#top .try-mess').tap();
+  const d = page.locator('dialog.mess[open]');
+  await d.waitFor();
+  await d.locator('.mess-eg button').first().tap();
+  assert.ok((await d.locator('textarea').inputValue()).length > 10);
+  await d.getByRole('button', { name: 'Blend it' }).tap();
+  await d.locator('.plan').waitFor({ timeout: 5000 });
+  await d.getByRole('button', { name: /Another mess/ }).tap();
+  assert.equal(await d.locator('textarea').inputValue(), '');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+await check('red account: four replies decide it, and it shows what Shaik would say', async () => {
+  for (const [opts, pick, want] of [[{}, 'best', /renewed/i], [PHONE, 'worst', /left/i]]) {
+    const { ctx, page, errors } = await open(opts);
+    const { ROUNDS } = await import('../src/play/call.js');
+    await toy(page, 'Open her texts');
+    const d = page.locator('dialog.vp[open]');
+    await d.waitFor();
+    assert.match(await d.innerText(), /made[- ]up/i);
+    for (const round of ROUNDS) {
+      const sorted = [...round.replies].sort((a, b) => b.move - a.move);
+      await d.getByRole('button', { name: (pick === 'best' ? sorted[0] : sorted[2]).text, exact: true }).click({ timeout: 6000 });
+    }
+    await d.locator('.vp-end').waitFor({ timeout: 6000 });
+    assert.match(await d.locator('.vp-end').innerText(), want);
+    for (const round of ROUNDS) assert.ok((await d.locator('.vp-end').innerText()).includes(round.replies.find((x) => x.move > 0).text));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+await check('broken page: duplicates come back until the source is fixed, then it is clean', async () => {
+  for (const opts of [{}, PHONE]) {
+    const { ctx, page, errors } = await open(opts);
+    await toy(page, 'Break this page');
+    const bar = page.locator('.mend');
+    await bar.waitFor();
+    const dupes = page.locator('.dupe');
+    await dupes.first().waitFor();
+    const start = await dupes.count();
+    assert.ok(start >= 6, `${start} duplicates`);
+    const width = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(width <= 0, `sideways scroll ${width}`);
+    // Top one first: a real person can only press what is not covered.
+    const mergeOne = () => page.evaluate(() => { const all = [...document.querySelectorAll('.dupe:not(.is-gone)')]; all.at(-1).click(); });
+    for (let i = 0; i < start; i++) await mergeOne();
+    assert.ok(await page.locator('.dupe:not(.is-gone)').count() > 0, 'they come back');
+    await bar.getByRole('button', { name: 'Find the source' }).click();
+    for (let i = 0; i < 30 && await page.locator('.dupe:not(.is-gone)').count(); i++) await mergeOne();
+    assert.match(await bar.innerText(), /300,000/);
+    await bar.getByRole('button', { name: 'Close' }).click();
+    assert.equal(await page.locator('.dupe, .mend').count(), 0);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+await check('broken page: every duplicate can be reached, and one press gives up', async () => {
+  for (const opts of [{}, PHONE, devices['iPhone SE']]) {
+    const { ctx, page } = await open(opts);
+    await toy(page, 'Break this page');
+    await page.locator('.dupe').first().waitFor();
+    await page.waitForFunction(() => scrollY < 5);
+    const hidden = await page.evaluate(() => [...document.querySelectorAll('.dupe')].filter((d) => {
+      const r = d.getBoundingClientRect();
+      for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.25, 0.5, 0.75]) if (document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)?.closest('.dupe') === d) return false;
+      return true;
+    }).map((d) => d.textContent));
+    assert.deepEqual(hidden, []);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.dupe, .mend').count(), 0);
+    await ctx.close();
+  }
+});
+await check('kindness wall: a note goes to Shaik to approve, never straight onto the page', async () => {
+  const { ctx, page, errors } = await open();
+  const posts = await forms(page);
+  await scrollTo(page, 'how');
+  await page.getByRole('button', { name: 'Leave a kind note' }).click();
+  const d = page.locator('#kind-dialog');
+  assert.ok(await d.isVisible());
+  const form = d.locator('form');
+  assert.equal(await form.getAttribute('data-netlify'), 'true');
+  assert.equal(await form.getAttribute('name'), 'kindness');
+  await form.locator('[name="note"]').fill('You are doing better than you think.');
+  await form.locator('button[type="submit"]').click();
+  await page.waitForFunction(() => /thank/i.test(document.querySelector('#kind-dialog [role="status"]').textContent));
+  assert.equal(posts[0].get('form-name'), 'kindness');
+  assert.match(posts[0].get('note'), /better than you think/);
+  assert.equal(await page.locator('.wall').getByText('better than you think').count(), 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+await check('kindness wall: approved notes show as plain text', async () => {
+  const { ctx, page, errors } = await open({}, () => {});
+  await page.route('**/src/play/kind-notes.json', (r) => r.fulfill({ json: [{ note: 'Drink some water <img src=x onerror=boom()>', from: 'Asha' }] }));
+  await page.reload();
+  await scrollTo(page, 'how');
+  await page.locator('.wall .kind').nth(1).waitFor();
+  assert.match(await page.locator('.wall').innerText(), /Drink some water <img[\s\S]*Asha/);
+  assert.equal(await page.locator('.wall img').count(), 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+await check('receipt: lists what they did, saves as a picture, and can be paid with a hello', async () => {
+  const { ctx, page, errors } = await open({ acceptDownloads: true });
+  await scrollTo(page, 'work');
+  await page.locator('details.job').nth(1).locator('summary').click();
+  await scrollTo(page, 'contact');
+  await page.getByRole('button', { name: 'Get my receipt' }).click();
+  const d = page.locator('dialog.receipt[open]');
+  await d.waitFor();
+  const said = await d.locator('canvas').getAttribute('aria-label');
+  assert.match(said, /career history/); assert.match(said, /1 role, opened/); assert.match(said, /one hello/i);
+  assert.doesNotMatch(said, /game/);
+  const [file] = await Promise.all([page.waitForEvent('download'), d.getByRole('button', { name: 'Save picture' }).click()]);
+  assert.match(file.suggestedFilename(), /receipt\.png$/);
+  await d.getByRole('button', { name: 'Pay with a hello' }).click();
+  await page.locator('#contact-dialog').waitFor();
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+await check('time of day: coffee in the morning, a shake by day, chocolate at midnight', async () => {
+  for (const [now, drink, line] of [[MORNING, 'coffee', /8:30 am in Hyderabad/], [AFTERNOON, 'strawberry', /3:30 pm in Hyderabad/], [MIDNIGHT, 'chocolate', /12:30 am in Hyderabad.*breakfast/]]) {
+    const { ctx, page, errors } = await open({ now });
+    await waitShake(page);
+    assert.equal(await page.evaluate(() => window.__portfolio.shake.flavour()), drink);
+    assert.match(await page.locator('#contact .clock').innerText(), line);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+await check('losers board: shows the week, offers a place only to the truly bad, and asks first', async () => {
+  const { ctx, page, errors } = await open();
+  const sent = [];
+  const worst = [{ name: 'Soggy Waffle', game: 'pour', score: 0, ms: 1200 }, { name: 'Wobbly Straw', game: 'stack', score: 1, ms: 2000 }, { name: 'Sleepy Mango', game: 'catch', score: 2, ms: 3000 }];
+  await page.route('https://shaik-idris.netlify.app/api/losers', (r) => {
+    if (r.request().method() === 'POST') { sent.push(JSON.parse(r.request().postData())); return r.fulfill({ json: { you: 'Dizzy Crumb', worst }, headers: { 'access-control-allow-origin': '*' } }); }
+    return r.fulfill({ json: { worst }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await openGames(page);
+  await page.locator('.losers').getByText('Soggy Waffle').waitFor();
+  const end = async (score) => {
+    await page.evaluate((n) => { const g = window.__portfolio.game.state; g.score = n; g.reason = 'Test over.'; g.over = true; }, score);
+    await page.locator('.game-over').waitFor(); await page.waitForTimeout(500);
+  };
+  await page.getByRole('button', { name: /Perfect Pour/ }).click();
+  await end(9);
+  assert.equal(await page.locator('.game-shame').isVisible(), false, '9 is not bad enough');
+  await page.getByRole('button', { name: 'Play again' }).click();
+  await page.waitForTimeout(400);
+  await end(0);
+  assert.equal(sent.length, 0, 'nothing sent without asking');
+  await page.locator('.game-shame').click();
+  await page.locator('.game-over').getByText('Dizzy Crumb').waitFor();
+  assert.deepEqual(Object.keys(sent[0]).sort(), ['game', 'ms', 'score']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+await check('losers board: when it cannot be reached, the games carry on without it', async () => {
+  const { ctx, page, errors } = await open();
+  await openGames(page);
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.losers').isVisible(), false);
+  await page.getByRole('button', { name: /Perfect Pour/ }).click();
+  await lose(page);
+  await page.locator('.game-over').waitFor();
+  assert.equal(await page.locator('.game-shame').isVisible(), false);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+await check('pop-ups: fit every screen in light and dark, and close back to their button', async () => {
+  for (const opts of [{}, PHONE, devices['iPhone SE'], devices['iPhone 13 landscape'], { colorScheme: 'dark' }]) {
+    const { ctx, page } = await open(opts);
+    for (const [at, name, sel] of [['play', 'Blend my mess', '.mess'], ['play', 'Open her texts', '.vp'], ['contact', 'Get my receipt', '.receipt'], ['how', 'Leave a kind note', '#kind-dialog']]) {
+      await scrollTo(page, at);
+      const b = page.getByRole('button', { name });
+      await b.click();
+      const d = page.locator(`dialog${sel}[open]`);
+      await d.waitFor(); await page.waitForTimeout(150);
+      const m = await d.evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: innerWidth - r.right, t: r.top, b: innerHeight - r.bottom, over: el.scrollWidth - el.clientWidth }; });
+      assert.ok(m.l >= 0 && m.r >= 0 && m.t >= 0 && m.b >= 0 && m.over <= 0, `${name} ${JSON.stringify(m)}`);
+      await page.keyboard.press('Escape');
+      assert.ok(await b.evaluate((el) => el === document.activeElement), `${name}: focus back`);
+    }
+    await ctx.close();
+  }
+});
+await check('new things download only when someone wants them', async () => {
+  const { ctx, page } = await open();
+  const got = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name));
+  for (const f of ['mess.js', 'vp.js', 'breaker.js', 'receipt.js', 'play.css']) assert.ok(!got.some((n) => n.endsWith(f)), f);
+  await ctx.close();
 });
 
 await browser.close();

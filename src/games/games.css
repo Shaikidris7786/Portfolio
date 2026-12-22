@@ -33,3 +33,9 @@
   .game-over { padding: 0.5rem 0.8rem; gap: 0.1rem; }
   .game-total { font-size: 1.3rem; }
 }
+/* The losers' board */
+.losers { grid-column: 1 / -1; font-size: 0.88rem; color: var(--ink-2); }
+.losers b { font: 600 1.2rem var(--hand); color: var(--cocoa); }
+.losers ol { margin: 0; padding-left: 1.2rem; }
+.game-shame { padding: 0.35rem 0.7rem; border: 1.5px dashed var(--pink); border-radius: 10px; background: none; color: var(--ink); font: 600 0.88rem/1.3 var(--sans); cursor: pointer; }
+.game-shamed { font-size: 0.9rem; }

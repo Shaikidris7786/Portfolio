@@ -1,0 +1,69 @@
+/* Pop-ups and the broken page. Loaded the first time one opens. */
+.toybox { width: min(520px, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); padding: 1rem 1.2rem 1.2rem; overflow: auto; border: 1.5px solid var(--ink); border-radius: 16px; background: var(--paper); color: var(--ink); box-shadow: 6px 6px 0 var(--pink-2); }
+.toybox::backdrop { background: rgba(31, 26, 23, 0.45); }
+.toybox [hidden], .mend [hidden] { display: none !important; }
+.toybox header { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.5rem; }
+.toybox h2 { flex: 1; margin: 0; font-size: 1.4rem; }
+.toybox p { margin: 0; }
+.toy-close { flex: none; width: 2.2rem; height: 2.2rem; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--card); color: var(--ink); font-size: 0.95rem; cursor: pointer; }
+.toybox .small { color: var(--ink-2); font-size: 0.85rem; }
+.toy-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; }
+.plain-btn { padding: 0.4rem 0.6rem; border: 0; background: none; color: var(--ink); font: 600 0.9rem var(--sans); text-decoration: underline; text-decoration-color: var(--pink); text-underline-offset: 4px; cursor: pointer; }
+.toybox .btn, .mend .btn { border: 1.5px solid var(--ink); cursor: pointer; }
+
+/* The Mess Machine */
+.mess-in { display: grid; gap: 0.7rem; justify-items: start; }
+.mess-in label { font-weight: 600; }
+.mess-in textarea { width: 100%; font: 400 1rem/1.5 var(--sans); color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 0.6rem 0.7rem; resize: vertical; }
+.mess-in textarea:focus { outline: none; border-color: var(--ink); }
+.mess-eg { color: var(--ink-2); font-size: 0.88rem; line-height: 2.1; }
+.mess-eg button { padding: 0.15rem 0.6rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: 500 0.85rem var(--sans); cursor: pointer; }
+.blender { position: relative; height: 290px; display: grid; justify-items: center; align-items: end; overflow: hidden; }
+.blender svg { width: 150px; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; fill: none; animation: blend 0.16s linear 0.7s 8 alternate; }
+.blender .jar { fill: #f4a3ba; } .blender .lid { fill: var(--card); } .blender .swirl { stroke: #1f1a17; stroke-dasharray: 14 7; animation: swirl 0.5s linear infinite; }
+.words span { position: absolute; font: 600 1.35rem var(--hand); color: var(--cocoa); animation: fall 0.75s cubic-bezier(0.6, 0, 0.9, 0.5) both; }
+@keyframes fall { 60% { opacity: 1; } to { left: 46%; top: 190px; scale: 0.2; opacity: 0; } }
+@keyframes blend { from { transform: translateX(-4px) rotate(-2deg); } to { transform: translateX(4px) rotate(2deg); } }
+@keyframes swirl { to { stroke-dashoffset: -42; } }
+.plan { display: grid; gap: 0.8rem; outline: none; }
+.plan-kind { font: 700 1.5rem/1.25 var(--serif); }
+.plan-kind span { -webkit-box-decoration-break: clone; box-decoration-break: clone; background: linear-gradient(transparent 58%, var(--pink-2) 58%, var(--pink-2) 94%, transparent 94%); }
+.plan dl { margin: 0; display: grid; gap: 0.15rem; }
+.plan dt { font: 700 0.75rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cocoa); margin-top: 0.35rem; }
+.plan dd { margin: 0; line-height: 1.45; }
+.plan-ask { padding: 0.7rem 0.9rem; background: var(--mint-2); border-radius: 4px 4px 12px 4px; }
+
+/* The red account */
+.vp .health { position: relative; height: 1.1rem; margin: 0.6rem 4.6rem 0.6rem 0; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--card); }
+.health i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; width: var(--h); background: #e5707f; transition: width 0.5s var(--ease), background 0.5s; }
+.health[data-colour="amber"] i { background: #f0b95a; } .health[data-colour="green"] i { background: #86cfae; }
+.health b { position: absolute; left: calc(100% + 0.7rem); top: 50%; translate: 0 -50%; font: 700 0.75rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); }
+.chat { display: flex; flex-direction: column; gap: 0.5rem; height: min(270px, 34dvh); padding: 0.7rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.bubble { max-width: 84%; padding: 0.5rem 0.75rem; border-radius: 14px; font-size: 0.95rem; line-height: 1.4; }
+.bubble.them { align-self: flex-start; background: var(--line); border-bottom-left-radius: 3px; }
+.bubble.me { align-self: flex-end; background: var(--mint-2); border-bottom-right-radius: 3px; }
+.replies { display: grid; gap: 0.5rem; margin-top: 0.7rem; min-height: 3rem; }
+.reply { padding: 0.55rem 0.8rem; text-align: left; border: 1.5px solid var(--ink); border-radius: 12px; background: var(--card); color: var(--ink); font: 500 0.92rem/1.35 var(--sans); box-shadow: 2px 2px 0 var(--mint); cursor: pointer; }
+.reply:active { transform: translate(1px, 1px); box-shadow: none; }
+.vp-end { display: grid; gap: 0.5rem; justify-items: start; }
+.vp-end h3 { margin: 0.2rem 0 0; font-size: 1.5rem; } .vp-end h4 { margin: 0.4rem 0 0; font: 700 0.75rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cocoa); }
+.vp-end ol { margin: 0 0 0.4rem; padding-left: 1.2rem; display: grid; gap: 0.35rem; font-size: 0.95rem; line-height: 1.4; }
+.vp-end small { display: block; color: var(--cocoa); font-weight: 600; }
+
+/* The receipt */
+.receipt { width: min(400px, calc(100vw - 1rem)); }
+.receipt .paper { display: grid; place-items: center; margin: 0.4rem 0 1rem; }
+.receipt canvas { display: block; width: auto; max-width: 100%; max-height: calc(100dvh - 13rem); filter: drop-shadow(0 5px 12px rgba(60, 40, 30, 0.22)); }
+
+/* The broken page */
+.dupe { position: absolute; z-index: 6; padding: 0.15rem 0.5rem; border: 1.5px dashed var(--pink); border-radius: 8px; background: var(--paper); color: var(--ink); white-space: nowrap; rotate: var(--turn); cursor: pointer; animation: pop 0.35s var(--ease) both; transition: scale 0.25s, opacity 0.25s; }
+.dupe--name { font: 700 clamp(1.25rem, 3.4vw, 2.6rem)/1.2 var(--serif); }
+.dupe--btn { padding: 0.5rem 1rem; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--ink); color: var(--paper); font: 600 0.92rem var(--sans); }
+.dupe--text { padding: 0.45rem 0.7rem; font: 500 1rem var(--sans); }
+.dupe.is-gone { scale: 0; opacity: 0; pointer-events: none; }
+@keyframes pop { from { scale: 0; } }
+.mend { position: fixed; z-index: 12; left: 50%; bottom: 0.8rem; translate: -50% 0; width: min(600px, calc(100vw - 1rem)); display: flex; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.7rem 1rem; border: 1.5px solid var(--ink); border-radius: 14px; background: var(--card); box-shadow: 4px 4px 0 var(--pink-2); }
+.mend p { margin: 0; font-weight: 600; font-size: 0.95rem; line-height: 1.35; } .mend div { display: flex; align-items: center; flex: none; }
+@media (max-width: 520px) { .mend { flex-direction: column; align-items: stretch; } .mend div { justify-content: space-between; } }
+@media (max-height: 480px) { .toybox { width: min(680px, calc(100vw - 1rem)); } .receipt canvas { max-height: calc(100dvh - 9rem); } .chat { height: 22dvh; } }
+@media (prefers-reduced-motion: reduce) { .dupe, .health i { animation: none; transition: none; } }

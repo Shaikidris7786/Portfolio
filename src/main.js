@@ -1,4 +1,7 @@
 // Page behaviour for Shaik's site. Small on purpose: the page works without it.
+import { hyderabad, drinkAt } from './play/clock.js';
+import { visit } from './play/visit.js';
+
 window.__portfolio = window.__portfolio || {};
 
 // ---------- Theme: auto, light or dark ----------
@@ -69,6 +72,7 @@ function syncSection() {
   const id = currentSection();
   if (id && document.body.dataset.section !== id) {
     document.body.dataset.section = id;
+    visit.seen.add(id);
     for (const a of chapterLinks) a.setAttribute('aria-current', String(a.hash === `#${id}`));
     if (nowChapter) nowChapter.textContent = document.getElementById(id)?.dataset.chapter ?? '';
   }
@@ -123,10 +127,19 @@ function hasWebGL() {
 }
 // A tap or Enter shakes it, then opens the games. Their code downloads on the
 // first sign of interest; if it can't, the milkshake simply shakes.
+// The drink follows the time of day in Hyderabad.
+const drinkNow = () => drinkAt(hyderabad().h);
+function pourDrink() {
+  if (slot) slot.dataset.drink = drinkNow();
+  window.__portfolio.shake?.setDrink(drinkNow());
+}
+pourDrink();
+setInterval(pourDrink, 60000);
 let gamesSoon = 0;
 const loadGames = () => import('./games/index.js');
 function playGames() {
   if (gamesSoon) return;
+  visit.shakes++;
   gamesSoon = setTimeout(async () => {
     try { (await loadGames()).openGames({ returnTo: slot, calm: reduced }); } catch { /* offline: it still shook */ }
     gamesSoon = 0;
@@ -139,7 +152,7 @@ async function mount3D() {
     const [THREE, { mountMilkshake }] = await Promise.all([import('../vendor/three.min.js'), import('./milkshake.js')]);
     const doodleShake = shakeIt;
     const shake = await mountMilkshake(slot, {
-      THREE, reducedMotion: reduced, dark: isDark(), onTap: playGames,
+      THREE, reducedMotion: reduced, dark: isDark(), drink: drinkNow(), onTap: playGames,
       onLost: () => { shakeIt = doodleShake; delete window.__portfolio.shake; window.__portfolio.shakeFallback = true; },
     });
     shake.setDark(isDark()); // in case it was switched while loading
@@ -158,6 +171,7 @@ if (slot) {
   addEventListener('keydown', (e) => {
     if (e.key !== 's' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target.closest?.('input, textarea, select, [contenteditable], dialog')) return;
+    visit.shakes++;
     shakeIt();
   });
   // Lazy: the 3D code (the page's only big download) waits until the page has

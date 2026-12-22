@@ -12,5 +12,8 @@
   "devDependencies": {
     "esbuild": "^0.25.0",
     "three": "0.187.0"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
   }
 }
