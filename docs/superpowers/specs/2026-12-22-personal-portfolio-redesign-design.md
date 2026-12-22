@@ -115,7 +115,7 @@ transforms, desktop pointer only, off for reduced motion).
      with the existing speaker button that says "Shake".
    - One bold line about what he does: his own, already-live tagline
      *"I turn customer workflows into AI agents."* (no new draft).
-   - "**Currently:** Forward Deployed Engineer, Computer Use Agent @ Whatfix
+   - "**Currently:** Forward Deployed Engineer @ Whatfix
      (since Sep 2026). **Before:** 4 years in Customer Success at Gainsight."
    - Buttons: Download resume · LinkedIn · Email.
    - Right side: the 3D milkshake, with a handwritten note and arrow
@@ -123,13 +123,12 @@ transforms, desktop pointer only, off for reduced motion).
    - A photo of Shaik: slot designed into the hero (a taped-on polaroid look).
      Until he sends one, show a hand-drawn initials badge in that slot.
 3. **"Now" sticky note:** 2–3 lines on what he's doing at Whatfix right now,
-   factual only (role, product, since when, what a computer-use agent is) until
-   he sends specifics.
+   factual only (role, since when, "an upcoming product"); no product
+   details.
 4. **Work (experience), compact timeline with click-to-open details:**
-   - Whatfix — Forward Deployed Engineer, Computer Use Agent · Sep 2026 – now.
-     Details: what the role is (agentifying customer workflows with a
-     computer-use agent: an AI that operates software the way a person does),
-     kept factual and short until he sends specifics.
+   - Whatfix — Forward Deployed Engineer · Sep 2026 – now.
+     Details: finds the workflows customers repeat every day and helps
+     automate them. No product details.
    - Gainsight — Senior Customer Success Solutions Consultant · 2025 – Sep 2026.
    - Gainsight — Customer Success Solutions Consultant · 2024 – 2025 (CSSC Star).
    - Gainsight — Associate CSSC · Aug 2022 – 2024 (joined as intern Aug 2022,

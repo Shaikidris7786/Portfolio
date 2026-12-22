@@ -69,7 +69,7 @@ for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE], ['360px phon
   await check(`${label}: first screen has name, pronunciation, current role and buttons`, async () => {
     const { ctx, page, errors } = await open(opts);
     const text = await page.locator('#top').innerText();
-    for (const want of [/Shaik/, /as in milk\s*shake/i, /Forward Deployed Engineer/, /Computer Use Agent/, /Whatfix/, /Bring me your messiest customer problem\./]) assert.match(text, want);
+    for (const want of [/Shaik/, /as in milk\s*shake/i, /Forward Deployed Engineer/, /Whatfix/, /Bring me your messiest customer problem\./]) assert.match(text, want);
     const vh = await page.evaluate(() => innerHeight);
     for (const sel of ['#top a[download="Shaik_Idris_Resume.pdf"]', '#top a[href="https://www.linkedin.com/in/shaikidris03"]', '#top a[href="mailto:skidris7786@gmail.com"]']) {
       const b = await page.locator(sel).boundingBox();
@@ -539,6 +539,17 @@ await check('graphics context lost: the drawn milkshake comes back', async () =>
   await page.locator('#shake-slot').focus();
   await page.keyboard.press('Enter');
   assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('Whatfix: role and workflow automation only, nothing about the product', async () => {
+  const { ctx, page } = await open();
+  assert.match(await page.locator('#now').innerText(), /Forward Deployed Engineer[\s\S]*upcoming product[\s\S]*repeat every day[\s\S]*automate/);
+  const job = page.locator('.job').first();
+  assert.match(await job.innerText(), /Whatfix[\s\S]*upcoming product[\s\S]*repeat every day[\s\S]*automate/i);
+  // On Whatfix lines, "agent" would hint at what the product is.
+  for (const sel of ['#top', '#now', '#work .lede', '.job >> nth=0']) assert.doesNotMatch(await page.locator(sel).innerText(), /\bagent/i, sel);
+  for (const sel of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']) assert.doesNotMatch(await page.locator(sel).getAttribute('content'), /\bagent/i, sel);
   await ctx.close();
 });
 
