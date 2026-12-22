@@ -793,6 +793,26 @@ await check('games: mouse, touch and spacebar all play', async () => {
   }
 });
 
+await check('perfect pour: the juice is never hidden, not even inside the target', async () => {
+  for (const opts of [{}, { colorScheme: 'dark' }]) {
+    const { ctx, page, errors } = await open(opts);
+    await openGames(page);
+    await page.getByRole('button', { name: /Perfect Pour/ }).click();
+    for (const at of [-0.6, 0.5]) { // juice up to just below, then just above, the middle of the target
+      await page.evaluate((k) => { const s = window.__portfolio.game.state; s.level = s.target + s.band * k; }, at);
+      await page.waitForTimeout(120);
+      const [under, over] = await page.evaluate(() => {
+        const s = window.__portfolio.game.state, c = document.querySelector('.game-stage canvas'), g = c.getContext('2d'), k = c.width / 360;
+        const px = (y) => [...g.getImageData(Math.round(205 * k), Math.round(y * k), 1, 1).data].slice(0, 3);
+        return [px(424 - s.level + 6), px(424 - s.level - 6)];
+      });
+      assert.deepEqual(under, [244, 163, 186], `juice at ${at}: ${under}`);
+      assert.notDeepEqual(over, under, 'the surface shows');
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
 await check('games: holding space pours, letting go stops', async () => {
   const { ctx, page, errors } = await open();
   await openGames(page);

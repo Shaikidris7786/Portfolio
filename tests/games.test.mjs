@@ -51,6 +51,35 @@ test('stack: every fifth scoop shares a fact', () => {
   play(g, bot, { upTo: 5 }); assert.match(g.note, /\d/);
 });
 
+// A person aims for the middle but is up to a seventh of a second early or late.
+const personAt = (seed) => {
+  const rng = seeded(seed + 100);
+  let miss = null, last, lead;
+  return (s) => {
+    if (s.phase !== 'swing') { miss = null; return; }
+    if (miss === null) { miss = (rng() * 2 - 1) * 0.14; last = lead = undefined; }
+    const d = s.swingX() - s.topX();
+    if (last !== undefined) {
+      const l = d + ((d - last) / DT) * miss; // where it will be, or was, `miss` seconds away
+      if (lead !== undefined && l * lead <= 0) s.press();
+      lead = l;
+    }
+    last = d;
+  };
+};
+test('stack: a person with ordinary timing gets a real tower, not two scoops', () => {
+  const scores = seeds.map((seed) => { const g = stack({ rng: seeded(seed) }); play(g, personAt(seed), { upTo: 40 }); return g.score; });
+  assert.ok(median(scores) >= 12, `median ${median(scores)} of ${scores}`);
+  assert.ok(median(scores) < 40, 'still possible to lose');
+});
+test('stack: the first scoops fall slowly enough to follow', () => {
+  const g = stack({ rng: seeded(1), calm: true });
+  while (Math.abs(g.swingX() - g.topX()) > 4) g.update(DT);
+  g.press();
+  let t = 0; while (g.phase === 'fall') { g.update(DT); t += DT; }
+  assert.ok(t >= 0.85 && t <= 1.3, `${t.toFixed(2)} s`);
+});
+
 const pourBot = (aim) => (s) => {
   if (s.phase === 'ready') s.press();
   else if (s.phase === 'pour' && s.level >= aim(s)) s.release();

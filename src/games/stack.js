@@ -3,7 +3,8 @@
 import { W, cup, scoop } from './draw.js';
 
 const CX = W / 2, RIM = 404, R = 34, STEP = 38, HOOK = 62;
-const SWING = 122, ON = 44, HOLD = 34;
+const SWING = 112, ON = 50, HOLD = 42, NEAT = 10; // px: reach of the swing, and how far off still holds
+const GRAVITY = 700;
 const FLAVOURS = ['#f4a3ba', '#fff1d6', '#9fd8c2', '#8f5f47'];
 const FACTS = ['300,000 duplicate contacts fixed. That was me.', '15+ enterprise accounts, looked after at once.', '6 of 8 at-risk accounts, won back.', '200K task records, recovered by one script.', '$3.5M in accounts, 95% retained.', '100+ office-hours sessions. Still talking.'];
 
@@ -19,12 +20,12 @@ export function create({ rng = Math.random, calm = false } = {}) {
       t += dt;
       const n = s.scoops.length;
       cam += (Math.max(0, 250 - levelY(n)) - cam) * Math.min(1, dt * 5);
-      if (s.phase === 'swing') ph += dt * Math.min(3.4, 1.7 + n * 0.07);
+      if (s.phase === 'swing') ph += dt * Math.min(2.6, 1.15 + n * 0.05);
       if (s.phase === 'fall') {
-        drop.v += 1700 * dt; drop.y += drop.v * dt;
+        drop.v += GRAVITY * dt; drop.y += drop.v * dt;
         if (drop.y >= levelY(n)) land();
       }
-      if (s.phase === 'end') { endT += dt; if (drop) { drop.v += 1700 * dt; drop.y += drop.v * dt; drop.x += fall.dir * 90 * dt; } }
+      if (s.phase === 'end') { endT += dt; if (drop) { drop.v += GRAVITY * dt; drop.y += drop.v * dt; drop.x += fall.dir * 90 * dt; } }
     },
     draw(g, pal) {
       g.save(); g.translate(0, cam);
@@ -42,6 +43,8 @@ export function create({ rng = Math.random, calm = false } = {}) {
       g.restore();
       if (s.phase === 'swing') {
         g.strokeStyle = pal.line; g.lineWidth = 2; g.beginPath(); g.moveTo(CX, -40); g.lineTo(s.swingX(), HOOK - R); g.stroke();
+        // The first few drops show where the scoop would land.
+        if (s.scoops.length < 4) { g.setLineDash([3, 9]); g.beginPath(); g.moveTo(s.swingX(), HOOK + 24); g.lineTo(s.swingX(), levelY(s.scoops.length) + cam - 6); g.strokeStyle = pal.cocoa; g.stroke(); g.setLineDash([]); }
         scoop(g, pal, s.swingX(), HOOK, R, flavour());
       }
     },
@@ -59,7 +62,7 @@ export function create({ rng = Math.random, calm = false } = {}) {
       return lose(n ? 'It slid right off the top.' : 'That one missed the cup.');
     }
     const fill = flavour();
-    s.scoops.push({ x: (Math.abs(dx) < 6 ? base : drop.x) - sway(), fill });
+    s.scoops.push({ x: (Math.abs(dx) < NEAT ? base : drop.x) - sway(), fill });
     drop = null; s.score++;
     s.note = s.score % 5 === 0 ? FACTS[(s.score / 5 - 1) % FACTS.length] : '';
     // Does each scoop (and the cup, -1) still hold the middle of what is above it?
@@ -67,7 +70,7 @@ export function create({ rng = Math.random, calm = false } = {}) {
     for (let i = s.scoops.length - 1; i >= 0; i--) {
       sum += s.scoops[i].x; count++;
       const off = sum / count - (i ? s.scoops[i - 1].x : CX);
-      if (Math.abs(off) > (i ? HOLD : 50)) { fall = { at: i - 1, dir: Math.sign(off) }; return lose('Timber! It leaned too far.'); }
+      if (Math.abs(off) > (i ? HOLD : ON)) { fall = { at: i - 1, dir: Math.sign(off) }; return lose('Timber! It leaned too far.'); }
     }
     s.phase = 'swing';
   }
