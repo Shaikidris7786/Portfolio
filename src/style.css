@@ -230,11 +230,15 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 
 /* ---------- Phones and narrow screens ---------- */
 @media (max-width: 860px) {
-  .chapters { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; gap: 0; padding: 0.4rem 1.25rem 0.8rem; background: var(--paper); border-bottom: 1px solid var(--line); }
-  .chapters a { padding: 0.45rem 0; font-size: 1rem; }
-  .site-header.is-open .chapters { display: flex; }
-  .now-chapter { display: inline-flex; align-items: center; gap: 0.3rem; margin-left: auto; padding: 0.3rem 0.7rem; border: 1.5px solid var(--line); border-radius: 999px; background: var(--card); font: 600 0.85rem var(--sans); color: var(--ink); cursor: pointer; }
-  .now-chapter::after { content: '▾'; font-size: 0.7rem; color: var(--ink-2); }
+  /* Without JavaScript the chapters stay a plain wrapped row under the wordmark. */
+  .site-header { flex-wrap: wrap; row-gap: 0.3rem; }
+  .chapters { order: 3; flex-basis: 100%; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin-left: 0; }
+  .js .site-header { flex-wrap: nowrap; }
+  .js .chapters { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; gap: 0; padding: 0.4rem 1.25rem 0.8rem; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .js .chapters a { padding: 0.45rem 0; font-size: 1rem; }
+  .js .site-header.is-open .chapters { display: flex; }
+  .js .now-chapter { display: inline-flex; align-items: center; gap: 0.3rem; margin-left: auto; padding: 0.3rem 0.7rem; border: 1.5px solid var(--line); border-radius: 999px; background: var(--card); font: 600 0.85rem var(--sans); color: var(--ink); cursor: pointer; }
+  .js .now-chapter::after { content: '▾'; font-size: 0.7rem; color: var(--ink-2); }
   /* Projects: a sideways row you swipe, not a tall stack. */
   .built-row { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 0.8rem; padding: 0.2rem 1.1rem 0.8rem; margin: 0 -1.1rem; scrollbar-width: none; }
   .built-row::-webkit-scrollbar { display: none; }

@@ -19,7 +19,9 @@ export function sprinkleStep(s, dt) {
   return { p: s.p.map((x, i) => x + s.v[i] * dt), v, life: s.life - dt };
 }
 
-export async function mountMilkshake(container, { THREE, reducedMotion = false }) {
+// onLost: called if the browser drops the WebGL context; the scene has
+// already removed itself so the drawn milkshake shows again.
+export async function mountMilkshake(container, { THREE, reducedMotion = false, onLost = () => {} }) {
   const canvas = document.createElement('canvas');
   canvas.className = 'shake-canvas';
   canvas.setAttribute('aria-hidden', 'true');
@@ -116,16 +118,25 @@ export async function mountMilkshake(container, { THREE, reducedMotion = false }
 
   // ---------- Motion ----------
   const clock = () => performance.now() / 1000;
+  let disposed = false;
   let shakeStart = -10, angle = -0.5, dragging = false, last = clock(), raf = 0, onScreen = true;
 
+  // Reduced motion: one small, short wobble and no sprinkles.
+  const GENTLE = 0.45;
+  const shakeFor = reducedMotion ? GENTLE : SHAKE_FOR;
   function level() {
     const dt = clock() - shakeStart;
-    return dt >= 0 && dt < SHAKE_FOR ? Math.exp(-3 * dt) : 0;
+    return dt >= 0 && dt < shakeFor ? Math.exp(-3 * dt) : 0;
+  }
+  function wobbleNow(t) {
+    if (!reducedMotion) return wobble(t, shakeStart);
+    const dt = t - shakeStart;
+    return dt >= 0 && dt < GENTLE ? 0.08 * Math.sin((dt / GENTLE) * Math.PI * 2) : 0;
   }
 
   function doShake(withSprinkles = true) {
     shakeStart = clock();
-    if (withSprinkles) {
+    if (withSprinkles && !reducedMotion && onScreen) {
       flying = Array.from({ length: N }, () => ({
         p: [(Math.random() - 0.5) * 0.6, 2.1, (Math.random() - 0.5) * 0.6],
         v: [(Math.random() - 0.5) * 3.2, 2.5 + Math.random() * 2.5, (Math.random() - 0.5) * 3.2],
@@ -143,7 +154,7 @@ export async function mountMilkshake(container, { THREE, reducedMotion = false }
     if (!reducedMotion && !dragging) angle += dt * 0.35;
     spin.rotation.y = angle;
     spin.position.y = reducedMotion ? 0 : Math.sin(now * 1.6) * 0.06;
-    const w = wobble(now, shakeStart);
+    const w = wobbleNow(now);
     shake.rotation.z = w;
     shake.rotation.x = w * 0.4;
     flying = flying.map((s) => ({ ...sprinkleStep(s, dt), r: s.r })).filter((s) => s.life > 0);
@@ -159,7 +170,7 @@ export async function mountMilkshake(container, { THREE, reducedMotion = false }
     // Keep going while something moves; otherwise sleep until woken.
     if (onScreen && !document.hidden && (!reducedMotion || dragging || level() > 0 || flying.length)) wake();
   }
-  function wake() { if (!raf) raf = requestAnimationFrame(frame); }
+  function wake() { if (!raf && !disposed) raf = requestAnimationFrame(frame); }
 
   // Pause when scrolled away or the tab is hidden; a small wobble the first
   // time it comes back into view.
@@ -191,13 +202,22 @@ export async function mountMilkshake(container, { THREE, reducedMotion = false }
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', () => { dragging = false; });
 
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    api.dispose();
+    onLost();
+  });
+
   resize();
   frame();
 
-  return {
+  const api = {
     shake: () => doShake(),
     level,
+    sprinkles: () => flying.length,
     dispose() {
+      if (disposed) return;
+      disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect(); io.disconnect();
       document.removeEventListener('visibilitychange', onVis);
@@ -207,4 +227,5 @@ export async function mountMilkshake(container, { THREE, reducedMotion = false }
       container.classList.remove('has-3d');
     },
   };
+  return api;
 }

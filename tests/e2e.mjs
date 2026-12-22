@@ -500,6 +500,41 @@ await check('reduced motion: the milkshake holds still', async () => {
   await ctx.close();
 });
 
+await check('no JavaScript on a phone: chapter links still reachable', async () => {
+  const { ctx, page } = await open({ ...NARROW, javaScriptEnabled: false });
+  assert.ok(await page.locator('#chapters a[href="#work"]').isVisible(), 'chapter links hidden');
+  assert.equal(await page.locator('.now-chapter').isVisible(), false, 'dead menu button showing');
+  await ctx.close();
+});
+
+await check('reduced motion: a shake is one small wobble, no sprinkles', async () => {
+  const { ctx, page, errors } = await open({ reducedMotion: 'reduce' });
+  await waitShake(page);
+  await page.evaluate(() => window.__portfolio.shake.shake());
+  await page.waitForTimeout(50);
+  assert.ok(await page.evaluate(() => window.__portfolio.shake.level()) > 0, 'no wobble at all');
+  assert.equal(await page.evaluate(() => window.__portfolio.shake.sprinkles()), 0, 'sprinkles flew');
+  await page.waitForFunction(() => window.__portfolio.shake.level() === 0, null, { timeout: 600 });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('graphics context lost: the drawn milkshake comes back', async () => {
+  const { ctx, page, errors } = await open();
+  await waitShake(page);
+  await page.evaluate(() => {
+    const c = document.querySelector('#shake-slot canvas');
+    (c.getContext('webgl2') || c.getContext('webgl')).getExtension('WEBGL_lose_context').loseContext();
+  });
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#shake-slot canvas').count(), 0, 'blank canvas left behind');
+  assert.ok(await page.locator('svg.shake-doodle').isVisible(), 'doodle not back');
+  await page.locator('#shake-slot').focus();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');

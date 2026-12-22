@@ -92,7 +92,11 @@ async function mount3D() {
   try {
     if (!hasWebGL()) throw new Error('no WebGL');
     const [THREE, { mountMilkshake }] = await Promise.all([import('../vendor/three.min.js'), import('./milkshake.js')]);
-    const shake = await mountMilkshake(slot, { THREE, reducedMotion: reduced });
+    const doodleShake = shakeIt;
+    const shake = await mountMilkshake(slot, {
+      THREE, reducedMotion: reduced,
+      onLost: () => { shakeIt = doodleShake; delete window.__portfolio.shake; window.__portfolio.shakeFallback = true; },
+    });
     shakeIt = () => shake.shake();
     window.__portfolio.shake = shake;
   } catch {
