@@ -84,6 +84,7 @@
       <a href="#now">Now</a>
       <a href="#work">Work</a>
       <a href="#built">Projects</a>
+      <a class="js-only" href="#play">Try my job</a>
       <a href="#how">How I work</a>
       <a href="#toolkit">Toolkit</a>
       <a href="#contact">Contact</a>
@@ -106,7 +107,7 @@
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
         </p>
-        <p class="pitch">Bring me your messiest customer problem.</p>
+        <p class="pitch">Bring me your messiest customer problem. <button class="try-mess js-only" type="button" data-toy="mess" aria-haspopup="dialog">Drop it in the blender</button></p>
         <p class="role"><b>Currently:</b> Forward Deployed Engineer @ <b>Whatfix</b> <span class="since">since Sep 2026</span><br>
           <b>Before:</b> four years helping enterprise customers at <b>Gainsight</b>.</p>
         <p class="actions">
@@ -204,6 +205,16 @@
       </div>
     </section>
 
+    <section id="play" data-chapter="Try my job" class="js-only">
+      <h2>Try my job</h2>
+      <svg class="doodle squiggle" viewBox="0 0 140 12" aria-hidden="true"><path pathLength="1" d="M2 7 C12 1 20 11 30 6 C40 1 48 11 58 6 C68 1 76 11 86 6 C96 1 104 11 114 6 C122 2 130 9 138 5" /></svg>
+      <div class="toys">
+        <article class="toy"><h3>The Mess Machine</h3><p>Type your messiest customer problem. The blender turns it into where I'd start.</p><button class="btn btn--small" type="button" data-toy="mess" aria-haspopup="dialog">Blend my mess</button></article>
+        <article class="toy"><h3>Save the red account</h3><p>An angry VP is texting. You have four replies to keep her.</p><button class="btn btn--small" type="button" data-toy="call" aria-haspopup="dialog">Open her texts</button></article>
+        <article class="toy"><h3>Fix my duplicates</h3><p>Fill this page with copies of me, then merge them back into one.</p><button class="btn btn--small" type="button" data-toy="break">Break this page</button></article>
+      </div>
+    </section>
+
     <section id="how" data-chapter="How I work">
       <h2>How I work</h2>
       <svg class="doodle squiggle" viewBox="0 0 140 12" aria-hidden="true"><path pathLength="1" d="M2 7 C12 1 20 11 30 6 C40 1 48 11 58 6 C68 1 76 11 86 6 C96 1 104 11 114 6 C122 2 130 9 138 5" /></svg>
@@ -212,7 +223,22 @@
         <li><span class="flow-ico"><svg class="doodle" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M12 3l9 9-9 9-9-9z"/></svg></span><span><small>Decisions</small>Find the decisions they repeat.</span></li>
         <li><span class="flow-ico"><svg class="doodle" viewBox="0 0 24 24" aria-hidden="true"><rect pathLength="1" x="5" y="8" width="14" height="11" rx="3"/><path pathLength="1" d="M12 8V4.5"/><circle pathLength="1" cx="9.3" cy="13" r="1.1"/><circle pathLength="1" cx="14.7" cy="13" r="1.1"/></svg></span><span><small>Agents</small>Agentify, measure, iterate.</span></li>
       </ol>
-      <p class="quote">“Treat people with kindness. Always.”</p>
+      <div class="wall-row">
+        <ul class="wall" aria-label="Kind notes"><li class="kind kind--mine">“Treat people with kindness. Always.”<small>— Shaik</small></li></ul>
+        <p class="wall-cta js-only"><span>Your turn: leave one for the next stranger.</span><button class="kind-open btn btn--ghost btn--small" type="button" aria-haspopup="dialog" aria-controls="kind-dialog">Leave a kind note</button></p>
+      </div>
+      <dialog id="kind-dialog" class="contact-dialog" aria-labelledby="kind-title">
+        <form class="contact-form" name="kindness" method="POST" action="/" data-netlify="true" netlify-honeypot="bot-field">
+          <input type="hidden" name="form-name" value="kindness">
+          <p class="contact-hp" hidden><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
+          <h3 id="kind-title" class="contact-title">Leave a kind note</h3>
+          <p class="contact-sub">For whoever reads this page next. I read every note before it goes up.</p>
+          <label class="contact-field"><span>Your note</span><textarea name="note" rows="3" required maxlength="140"></textarea></label>
+          <label class="contact-field"><span>First name, if you like. It shows on the wall.</span><input name="from" type="text" autocomplete="given-name" maxlength="30"></label>
+          <p class="contact-status" role="status" aria-live="polite"></p>
+          <div class="contact-actions"><button class="contact-cancel" type="button">Cancel</button><button class="contact-send" type="submit">Send</button></div>
+        </form>
+      </dialog>
     </section>
 
     <section id="toolkit" data-chapter="Toolkit">
@@ -256,7 +282,8 @@
         <a href="https://github.com/Shaikidris7786" target="_blank" rel="noopener">GitHub</a>
         <a href="assets/Shaik_Idris_Resume.pdf" download="Shaik_Idris_Resume.pdf">Resume</a>
       </p>
-      <p class="contact-cta"><button class="contact-open btn" type="button" aria-haspopup="dialog" aria-controls="contact-dialog">Send me a message</button></p>
+      <p class="contact-cta"><button class="contact-open btn" type="button" aria-haspopup="dialog" aria-controls="contact-dialog">Send me a message</button> <button class="btn btn--ghost js-only" type="button" data-toy="receipt" aria-haspopup="dialog">Get my receipt</button></p>
+      <p class="clock" hidden></p>
         <dialog id="contact-dialog" class="contact-dialog" aria-labelledby="contact-title">
           <form class="contact-form" name="contact" method="POST" action="/" data-netlify="true" netlify-honeypot="bot-field">
             <input type="hidden" name="form-name" value="contact">
@@ -286,6 +313,7 @@
 
   <script type="module" src="src/main.js"></script>
   <script type="module" src="src/contact.js"></script>
+  <script type="module" src="src/play/toys.js"></script>
   <script src="src/analytics.js" defer></script>
 </body>
 </html>

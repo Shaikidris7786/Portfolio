@@ -6,6 +6,8 @@ import { create as stack } from './stack.js';
 import { create as pour } from './pour.js';
 import { create as clean } from './clean.js';
 import { create as sprinkle } from './catch.js';
+import { getWorst, addMe, badEnough } from '../play/losers.js';
+import { visit } from '../play/visit.js';
 
 const svg = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg>`;
 const GAMES = {
@@ -38,10 +40,12 @@ function build() {
     <div class="game-menu">
       ${Object.entries(GAMES).map(([id, g]) => `<button class="game-pick" type="button" data-game="${id}">${g.icon}<b>${g.name}</b><span>${g.line}</span><small></small></button>`).join('')}
       <button class="game-pick game-pick--any" type="button" data-game="any"><b>Surprise me</b></button>
+      <div class="losers" hidden><b>This week's worst</b><ol></ol></div>
     </div>
     <div class="game-stage" hidden>
       <canvas role="img"></canvas>
       <div class="game-over" hidden><p class="game-why"></p><p class="game-total"></p><p class="game-best"></p>
+        <button class="game-shame" type="button" hidden>Bad enough for the losers' board. Add me?</button><p class="game-shamed" role="status" hidden></p>
         <button class="btn game-next" type="button"></button>
         <div><button class="game-again" type="button">Play again</button><button class="game-all" type="button">All games</button></div></div>
     </div>
@@ -59,6 +63,7 @@ function build() {
     if (b.matches('.game-next')) start(b.dataset.next);
     if (b.matches('.game-again')) start(live.game.id);
     if (b.matches('.game-all')) menu();
+    if (b.matches('.game-shame')) shame();
   });
 
   // One control for every game: press, and for pouring, release.
@@ -96,6 +101,27 @@ function menu() {
   q('.game-stage').hidden = q('.game-hint').hidden = true;
   for (const b of dialog.querySelectorAll('.game-pick small')) { const best = bests[b.parentElement.dataset.game]; b.textContent = best ? `Best ${best}` : ''; }
   q('.game-pick').focus();
+  getWorst().then(showWorst, () => showWorst(null));
+}
+
+// ---------- The losers' board: the week's worst scores ----------
+let worst = null, run = null;
+function showWorst(list) {
+  worst = list;
+  q('.losers').hidden = !list?.length;
+  q('.losers ol').replaceChildren(...(list || []).map((w) => {
+    const li = document.createElement('li');
+    li.textContent = `${w.name} · ${GAMES[w.game]?.name ?? 'a game'} · ${w.score}`;
+    return li;
+  }));
+}
+async function shame() {
+  const b = q('.game-shame'), said = q('.game-shamed'), mine = run;
+  b.hidden = true; said.hidden = false; said.textContent = 'Adding you…';
+  let text = "Couldn't reach the board. You got away with it.";
+  try { const r = await addMe(mine); showWorst(r.worst); text = `You are ${r.you}. Congratulations?`; } catch { /* said above */ }
+  if (run === mine) said.textContent = text;
+  q('.game-next').focus({ preventScroll: true });
 }
 
 function start(id) {
@@ -113,7 +139,8 @@ function start(id) {
   const scale = Math.min(devicePixelRatio || 1, 2) * Math.max(1, canvas.clientWidth / W);
   canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
   const g = canvas.getContext('2d');
-  let last = performance.now(), ended = 0, shown = '', theme, pal;
+  const began = performance.now();
+  let ms = 0, last = began, ended = 0, shown = '', theme, pal;
   const frame = (now) => {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.034, Math.max(0, (now - last) / 1000)); last = now;
@@ -126,12 +153,17 @@ function start(id) {
     if (shown !== line) q('.game-score').textContent = shown = line;
     const hint = state.note || def.hint;
     if (q('.game-hint').textContent !== hint) q('.game-hint').textContent = hint;
-    if (state.over && (ended += dt) > SETTLE) { cancelAnimationFrame(raf); raf = 0; finish(id, state); }
+    if (state.over && !ms) ms = Math.round(now - began);
+    if (state.over && (ended += dt) > SETTLE) { cancelAnimationFrame(raf); raf = 0; finish(id, state, ms); }
   };
   raf = requestAnimationFrame(frame);
 }
 
-function finish(id, state) {
+function finish(id, state, ms) {
+  visit.lost++;
+  run = { game: id, score: state.score, ms };
+  q('.game-shame').hidden = !badEnough(worst, run);
+  q('.game-shamed').hidden = true;
   const best = bests[id] || 0, isBest = state.score > best;
   if (isBest) { bests[id] = state.score; try { localStorage.setItem('games', JSON.stringify(bests)); } catch { /* kept for this visit */ } }
   q('.game-why').textContent = state.reason;

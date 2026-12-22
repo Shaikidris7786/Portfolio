@@ -4,8 +4,9 @@
 
 // Strawberry on the light page; chocolate, outlined like chalk, on the dark one.
 const FLAVOURS = {
-  strawberry: { cup: 0xf4a3ba, ink: 0x1f1a17, cream: 0xfffaf3, stem: 0x6b4a3a },
-  chocolate: { cup: 0x8f5f47, ink: 0xf6efe6, cream: 0xd9c2ab, stem: 0xb98a6f },
+  strawberry: { cup: 0xf4a3ba, cream: 0xfffaf3 },
+  coffee: { cup: 0xb98457, cream: 0xfff4e3 },
+  chocolate: { cup: 0x8f5f47, cream: 0xd9c2ab },
 };
 const SHAKE_FOR = 1.2; // seconds a shake lasts
 
@@ -25,7 +26,7 @@ export function sprinkleStep(s, dt) {
 
 // onLost: called if the browser drops the WebGL context; the scene has
 // already removed itself so the drawn milkshake shows again.
-export async function mountMilkshake(container, { THREE, reducedMotion = false, dark = false, onLost = () => {}, onTap = () => {} }) {
+export async function mountMilkshake(container, { THREE, reducedMotion = false, dark = false, drink = 'shake', onLost = () => {}, onTap = () => {} }) {
   const canvas = document.createElement('canvas');
   canvas.className = 'shake-canvas';
   canvas.setAttribute('aria-hidden', 'true');
@@ -47,7 +48,7 @@ export async function mountMilkshake(container, { THREE, reducedMotion = false, 
   ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
   ramp.needsUpdate = true;
   const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...extra });
-  const outlineMat = new THREE.MeshBasicMaterial({ color: FLAVOURS.strawberry.ink, side: THREE.BackSide });
+  const outlineMat = new THREE.MeshBasicMaterial({ color: 0x1f1a17, side: THREE.BackSide });
   const disposables = [ramp, outlineMat];
 
   const shake = new THREE.Group(); // wobbles when shaken
@@ -78,7 +79,7 @@ export async function mountMilkshake(container, { THREE, reducedMotion = false, 
   part(new THREE.TorusGeometry(0.62, 0.28, 16, 36), cream, { y: 1.5, rx: Math.PI / 2 });
   part(new THREE.SphereGeometry(0.42, 24, 16), cream, { y: 1.86 });
   // Cherry and stem.
-  const stem = toon(FLAVOURS.strawberry.stem);
+  const stem = toon(0x6b4a3a);
   part(new THREE.SphereGeometry(0.24, 20, 14), toon(0xd8435e), { x: 0.05, y: 2.34, line: 0.08 });
   part(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 6), stem, { x: 0.16, y: 2.68, rz: -0.45, line: 0.4 });
   // Striped straw, leaning out of the cream.
@@ -215,15 +216,20 @@ export async function mountMilkshake(container, { THREE, reducedMotion = false, 
     onLost();
   });
 
+  // Coffee in the morning, chocolate late at night, and by day strawberry in
+  // light mode or chocolate in dark. The outline always suits the mode.
   let flavour;
-  function setDark(on) {
-    flavour = on ? 'chocolate' : 'strawberry';
+  function repaint() {
+    flavour = drink === 'coffee' ? 'coffee' : drink === 'chocolate' || dark ? 'chocolate' : 'strawberry';
     const f = FLAVOURS[flavour];
-    cup.color.set(f.cup); outlineMat.color.set(f.ink); cream.color.set(f.cream); stem.color.set(f.stem);
+    cup.color.set(f.cup); cream.color.set(f.cream);
+    outlineMat.color.set(dark ? 0xf6efe6 : 0x1f1a17); stem.color.set(dark ? 0xb98a6f : 0x6b4a3a);
     wake();
   }
+  const setDark = (on) => { dark = on; repaint(); };
+  const setDrink = (d) => { if (d !== drink) { drink = d; repaint(); } };
 
-  setDark(dark);
+  repaint();
   resize();
   frame();
 
@@ -232,7 +238,7 @@ export async function mountMilkshake(container, { THREE, reducedMotion = false, 
     level,
     sprinkles: () => flying.length,
     flavour: () => flavour,
-    setDark,
+    setDark, setDrink,
     dispose() {
       if (disposed) return;
       disposed = true;
