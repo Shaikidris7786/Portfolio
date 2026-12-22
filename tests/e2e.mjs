@@ -297,6 +297,55 @@ await check('contact: "shake" is solid ink-on-paper, so it stays visible while i
   await ctx.close();
 });
 
+await check('no JavaScript: every section readable, roles still open', async () => {
+  const { ctx, page } = await open({ javaScriptEnabled: false });
+  const st = await page.evaluate(() => [...document.querySelectorAll('main > section')].map((s) => [s.id, s.textContent.trim().length, getComputedStyle(s).opacity]));
+  for (const [id, len, op] of st) { assert.ok(len > 0, `${id} empty`); assert.equal(op, '1', `${id} opacity ${op}`); }
+  const job = page.locator('details.job').nth(2);
+  await job.locator('summary').click();
+  assert.ok(await job.evaluate((d) => d.open), 'details toggles without JS');
+  await ctx.close();
+});
+
+await check('reduced motion: doodles drawn, cards do not tilt', async () => {
+  const { ctx, page, errors } = await open({ reducedMotion: 'reduce' });
+  await scrollTo(page, 'built');
+  await page.waitForTimeout(300);
+  const offs = await page.evaluate(() => [...document.querySelectorAll('.doodle path')].map((p) => getComputedStyle(p).strokeDashoffset));
+  assert.ok(offs.length > 0, 'no doodles found');
+  for (const o of offs) assert.ok(o === '0' || o === '0px' || o === 'none', `stroke-dashoffset ${o}`);
+  const card = page.locator('.card-built').first();
+  const b = await card.boundingBox();
+  await page.mouse.move(b.x + b.width - 4, b.y + 10);
+  await page.waitForTimeout(200);
+  assert.equal(await card.evaluate((el) => getComputedStyle(el).transform), 'none');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('cards tilt toward the cursor, and settle back', async () => {
+  const { ctx, page, errors } = await open();
+  await scrollTo(page, 'built');
+  const card = page.locator('.card-built').first();
+  const b = await card.boundingBox();
+  await page.mouse.move(b.x + b.width - 4, b.y + b.height / 2);
+  await page.waitForTimeout(250);
+  assert.notEqual(await card.evaluate((el) => getComputedStyle(el).transform), 'none', 'no tilt');
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(600);
+  assert.equal(await card.evaluate((el) => getComputedStyle(el).transform), 'none', 'did not settle');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await check('hero note points at the milkshake', async () => {
+  const { ctx, page } = await open();
+  const note = page.locator('#top .note');
+  assert.match(await note.innerText(), /as in milkshake/);
+  assert.ok(await note.isVisible());
+  await ctx.close();
+});
+
 await browser.close();
 server.close();
 console.log(failures ? `# fail ${failures}` : '# pass all');

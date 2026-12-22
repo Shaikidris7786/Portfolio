@@ -31,5 +31,26 @@ function syncSection() {
 addEventListener('scroll', syncSection, { passive: true });
 syncSection();
 
+// ---------- Doodles draw in when their section first shows ----------
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const seen = new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); seen.unobserve(e.target); }
+}, { threshold: 0.2 });
+for (const s of sections) seen.observe(s);
+
+// ---------- Project cards lean toward the cursor ----------
+if (!reduced && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  for (const card of document.querySelectorAll('.card-built')) {
+    card.addEventListener('pointermove', (e) => {
+      const r = card.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+      card.style.setProperty('--ry', `${(x * 12).toFixed(2)}deg`);
+      card.style.setProperty('--rx', `${(-y * 12).toFixed(2)}deg`);
+      card.classList.add('is-tilting');
+    });
+    card.addEventListener('pointerleave', () => card.classList.remove('is-tilting'));
+  }
+}
+
 document.getElementById('year').textContent = new Date().getFullYear();
 window.__portfolio.ready = true;
