@@ -75,6 +75,18 @@
 .leak .btn { margin-top: 0.3rem; padding: 0.8rem 1.8rem; font-size: 1.1rem; border: 1.5px solid var(--ink); cursor: pointer; animation: nudge 1.1s ease-in-out 0.5s infinite; }
 @keyframes arrive { from { scale: 0.7; opacity: 0; pointer-events: none; } to { pointer-events: auto; } }
 @keyframes nudge { from { box-shadow: 0 0 0 0 var(--pink); } to { box-shadow: 0 0 0 16px transparent; } }
+/* The tour */
+.tour { position: fixed; z-index: 12; left: 50%; bottom: 0.8rem; translate: -50% 0; width: min(620px, calc(100vw - 1rem)); padding: 0.8rem 1rem 0.5rem; border: 1.5px solid var(--ink); border-radius: 14px; background: var(--card); box-shadow: 4px 4px 0 var(--pink-2); }
+.tour [hidden] { display: none; }
+.tour p { margin: 0.6rem 0 0.3rem; min-height: 2.7em; font: 600 1.2rem/1.35 var(--serif); }
+.tour-time { display: flex; gap: 4px; } .tour-time i { height: 4px; border-radius: 9px; overflow: hidden; background: var(--line); } .tour-time b { display: block; width: 0; height: 100%; background: var(--pink); }
+.tour-end { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.3rem 0; }
+.tour-keys { display: flex; gap: 0.2rem; margin: 0 -0.6rem; } .tour-keys .stop { margin-left: auto; } .tour-keys button:disabled { opacity: 0.4; cursor: default; }
+body:has(.tour) .back-to-top { display: none; }
+.is-toured { outline: 3px solid var(--pink); outline-offset: 10px; border-radius: 6px; }
+:is(h1, h2).is-toured { width: fit-content; outline-offset: 1px; }
+.wipe.is-toured, .card-built.is-toured { outline-offset: 3px; border-radius: 12px; }
+main > section:focus { outline: none; }
 @media (max-width: 520px) { .mend { flex-direction: column; align-items: stretch; } .mend div { justify-content: space-between; } }
-@media (max-height: 480px) { .toybox { width: min(680px, calc(100vw - 1rem)); } .receipt canvas { max-height: calc(100dvh - 9rem); } .chat { height: 22dvh; } }
+@media (max-height: 480px) { .tour { padding-top: 0.5rem; } .tour p { min-height: 0; margin: 0.3rem 0 0; font-size: 1rem; } .tour-end { position: absolute; right: 7rem; bottom: 0.4rem; margin: 0; } .toybox { width: min(680px, calc(100vw - 1rem)); } .receipt canvas { max-height: calc(100dvh - 9rem); } .chat { height: 22dvh; } }
 @media (prefers-reduced-motion: reduce) { .dupe, .health i, .leak, .leak .btn { animation: none; transition: none; } }
