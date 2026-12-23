@@ -1,5 +1,5 @@
 // Sends a Netlify form. On Netlify it posts to the site itself; anywhere else
-// (GitHub Pages, local dev) it posts to the Netlify copy, where the answer
+// (a local copy) it posts to the Netlify copy, where the answer
 // can't be read (no-cors), so a request that goes out counts as sent.
 export const NETLIFY_ORIGIN = 'https://shaik-idris.netlify.app';
 export const onNetlify = location.hostname.endsWith('netlify.app');

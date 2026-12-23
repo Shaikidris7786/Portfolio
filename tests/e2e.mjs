@@ -200,7 +200,7 @@ await check('contact form: opens a Netlify form in a dialog and sends it', async
 await check('head: link preview card, favicons and manifest', async () => {
   const { ctx, page, errors } = await open();
   const { existsSync } = await import('node:fs');
-  const local = (u) => join(ROOT, decodeURIComponent(new URL(u, 'https://shaikidris7786.github.io/Portfolio/').pathname.replace(/^\/Portfolio\//, '')));
+  const local = (u) => join(ROOT, decodeURIComponent(new URL(u, 'https://shaik-idris.netlify.app/').pathname.replace(/^\//, '')));
   const head = await page.evaluate(() => {
     const m = (sel) => document.head.querySelector(sel)?.getAttribute('content') ?? null;
     return {
@@ -217,12 +217,12 @@ await check('head: link preview card, favicons and manifest', async () => {
       ld: JSON.parse(document.head.querySelector('script[type="application/ld+json"]').textContent),
     };
   });
-  assert.match(head.ogImage, /^https:\/\/shaikidris7786\.github\.io\/Portfolio\/assets\//, `og:image ${head.ogImage}`);
+  assert.match(head.ogImage, /^https:\/\/shaik-idris\.netlify\.app\/assets\//, `og:image ${head.ogImage}`);
   assert.ok(existsSync(local(head.ogImage)), `og:image file missing: ${head.ogImage}`);
   assert.equal(head.twImage, head.ogImage);
   assert.equal(head.twCard, 'summary_large_image');
-  assert.equal(head.ogUrl, 'https://shaikidris7786.github.io/Portfolio/');
-  assert.equal(head.canonical, 'https://shaikidris7786.github.io/Portfolio/');
+  assert.equal(head.ogUrl, 'https://shaik-idris.netlify.app/');
+  assert.equal(head.canonical, 'https://shaik-idris.netlify.app/');
   assert.match(head.ogTitle, /Shaik Idris/);
   assert.match(head.ogTitle, /Forward Deployed Engineer/);
   assert.match(head.twTitle, /Forward Deployed Engineer/);
@@ -733,7 +733,7 @@ for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE]]) {
     assert.ok(got.length > 0);
     const names = await page.locator('.game-pick').allInnerTexts();
     assert.equal(names.length, 5);
-    for (const want of [/Stack the Shake/, /Perfect Pour/, /Cherry Run/, /Sprinkle Catch/, /Surprise me/]) assert.ok(names.some((n) => want.test(n)), `${want}`);
+    for (const want of [/Secret Recipe/, /Perfect Pour/, /Cherry Run/, /Sprinkle Catch/, /Surprise me/]) assert.ok(names.some((n) => want.test(n)), `${want}`);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
@@ -767,7 +767,7 @@ await check('games: lose one, see the score, and the next is always a different 
     await go(page);
     seen.push(await gameId(page));
   }
-  assert.deepEqual([...seen].sort(), ['catch', 'pour', 'run', 'stack']);
+  assert.deepEqual([...seen].sort(), ['catch', 'pour', 'recipe', 'run']);
   await lose(page);
   await page.getByRole('button', { name: /Play again/ }).waitFor();
   await page.waitForTimeout(500);
@@ -779,7 +779,7 @@ await check('games: lose one, see the score, and the next is always a different 
 
 await check('games: every game explains itself and waits for Start', async () => {
   const { ctx, page, errors } = await open(PHONE);
-  for (const name of [/Stack the Shake/, /Perfect Pour/, /Cherry Run/, /Sprinkle Catch/]) {
+  for (const name of [/Secret Recipe/, /Perfect Pour/, /Cherry Run/, /Sprinkle Catch/]) {
     await openGames(page);
     await page.getByRole('button', { name }).tap();
     const box = page.locator('.game-intro');
@@ -790,7 +790,7 @@ await check('games: every game explains itself and waits for Start', async () =>
     assert.equal(await look(), before, `${name} started by itself`);
     await box.getByRole('button', { name: 'Start game' }).tap();
     assert.equal(await box.isVisible(), false);
-    if (!/Pour|Catch/.test(name)) { await page.waitForTimeout(300); assert.notEqual(await look(), before, `${name} runs`); }
+    if (!/Pour|Catch/.test(name)) { let moved = false; for (let i = 0; i < 20 && !moved; i++) { await page.waitForTimeout(100); moved = await look() !== before; } assert.ok(moved, `${name} runs`); }
     await page.locator('.game-close').tap();
   }
   assert.deepEqual(errors, []);
@@ -910,12 +910,12 @@ await check('games: holding space pours, letting go stops', async () => {
 await check('games: frantic tapping when you lose does not skip your score', async () => {
   const { ctx, page } = await open();
   await openGames(page);
-  await page.getByRole('button', { name: /Stack the Shake/ }).click();
+  await page.getByRole('button', { name: /Secret Recipe/ }).click();
   await page.keyboard.press('Space');
   await lose(page);
   const until = Date.now() + 2500;
   while (Date.now() < until) { await page.keyboard.press('Space'); await page.waitForTimeout(70); }
-  assert.equal(await gameId(page), 'stack');
+  assert.equal(await gameId(page), 'recipe');
   assert.ok(await page.locator('.game-over').isVisible());
   await ctx.close();
 });
@@ -923,7 +923,7 @@ await check('games: frantic tapping when you lose does not skip your score', asy
 await check('games: Escape closes, stops the game and returns to the milkshake; best score is kept', async () => {
   const { ctx, page, errors } = await open();
   await openGames(page);
-  await page.getByRole('button', { name: /Stack the Shake/ }).click();
+  await page.getByRole('button', { name: /Secret Recipe/ }).click();
   await page.evaluate(() => { window.__portfolio.game.state.score = 7; });
   await lose(page);
   await page.locator('.game-over').waitFor();
@@ -935,7 +935,7 @@ await check('games: Escape closes, stops the game and returns to the milkshake; 
   await page.reload();
   await page.waitForFunction(() => window.__portfolio?.ready);
   await openGames(page);
-  assert.match(await page.getByRole('button', { name: /Stack the Shake/ }).innerText(), /Best 7/);
+  assert.match(await page.getByRole('button', { name: /Secret Recipe/ }).innerText(), /Best 7/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -1076,6 +1076,51 @@ await check('broken page: duplicates come back until the source is fixed, then i
     await ctx.close();
   }
 });
+await check('broken page: every copy can be pressed all the way to the last one, whatever you do to the page', async () => {
+  const cases = [[{}], [{ viewport: { width: 1366, height: 600 } }], [PHONE], [devices['iPhone SE']], [devices['iPhone 13 landscape']], [{}, 'scroll'], [PHONE, 'scroll'], [PHONE, 'turn']];
+  await Promise.all(cases.map(async ([opts, act]) => {
+    const { ctx, page } = await open(opts);
+    await toy(page, 'Break this page');
+    await page.locator('.dupe').first().waitFor();
+    if (act === 'scroll') { await page.waitForTimeout(700); await page.mouse.wheel(0, 500).catch(() => {}); await page.evaluate(() => scrollTo({ top: 500, behavior: 'instant' })); }
+    if (act === 'turn') await page.setViewportSize({ width: 740, height: 340 });
+    let done = false;
+    for (let k = 0; k < 40 && !done; k++) {
+      await page.waitForTimeout(320);
+      const r = await page.evaluate(() => {
+        const big = document.querySelector('.leak:not([hidden]) button');
+        if (big) { if (big.textContent === 'Close') return 'done'; big.click(); return 'fixed'; }
+        const all = [...document.querySelectorAll('.dupe:not(.is-gone)')], said = Number(document.querySelector('.mend p').textContent.match(/\d+/)[0]);
+        const free = all.filter((d) => { const q = d.getBoundingClientRect(); let seen = 0; for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.25, 0.5, 0.75]) if (document.elementFromPoint(q.left + q.width * fx, q.top + q.height * fy) === d) seen++; return seen >= 4; });
+        if (free.length !== all.length || said !== all.length) return `says ${said}, on the page ${all.length}, can be pressed ${free.length}`;
+        free[0].click(); return 'ok';
+      });
+      assert.ok(['ok', 'fixed', 'done'].includes(r), `${JSON.stringify(opts.viewport ?? 'laptop')} ${act ?? ''} step ${k}: ${r}`);
+      done = r === 'done';
+    }
+    assert.ok(done, 'never finished');
+    assert.equal(await page.locator('.dupe:not(.is-gone)').count(), 0);
+    await ctx.close();
+  }));
+});
+await check('receipt: the site and LinkedIn are on it, and can be clicked', async () => {
+  for (const opts of [{}, PHONE, devices['iPhone 13 landscape']]) {
+    const { ctx, page } = await open(opts);
+    await scrollTo(page, 'contact');
+    await page.getByRole('button', { name: 'Get my receipt' }).click();
+    const bill = page.locator('dialog.receipt .bill');
+    await bill.waitFor();
+    const paper = await bill.locator('canvas').boundingBox();
+    for (const [name, href] of [[/shaik-idris\.netlify\.app/, 'https://shaik-idris.netlify.app/'], [/linkedin\.com\/in\/shaikidris03/, 'https://www.linkedin.com/in/shaikidris03']]) {
+      const a = bill.getByRole('link', { name });
+      assert.equal(await a.getAttribute('href'), href);
+      const r = await a.boundingBox();
+      assert.ok(r.x >= paper.x && r.y >= paper.y && r.x + r.width <= paper.x + paper.width && r.y + r.height <= paper.y + paper.height, 'on the paper');
+    }
+    assert.doesNotMatch(await bill.locator('canvas').getAttribute('aria-label'), /github/i);
+    await ctx.close();
+  }
+});
 await check('broken page: every duplicate can be reached, and one press gives up', async () => {
   for (const opts of [{}, PHONE, devices['iPhone SE']]) {
     const { ctx, page } = await open(opts);
@@ -1154,7 +1199,7 @@ await check('time of day: coffee in the morning, a shake by day, chocolate at mi
 await check('losers board: shows the week, offers a place only to the truly bad, and asks first', async () => {
   const { ctx, page, errors } = await open();
   const sent = [];
-  const worst = [{ name: 'Soggy Waffle', game: 'pour', score: 0, ms: 1200 }, { name: 'Wobbly Straw', game: 'stack', score: 1, ms: 2000 }, { name: 'Sleepy Mango', game: 'catch', score: 2, ms: 3000 }];
+  const worst = [{ name: 'Soggy Waffle', game: 'pour', score: 0, ms: 1200 }, { name: 'Wobbly Straw', game: 'recipe', score: 1, ms: 2000 }, { name: 'Sleepy Mango', game: 'catch', score: 2, ms: 3000 }];
   await page.route('https://shaik-idris.netlify.app/api/losers', (r) => {
     if (r.request().method() === 'POST') { sent.push(JSON.parse(r.request().postData())); return r.fulfill({ json: { you: 'Dizzy Crumb', worst }, headers: { 'access-control-allow-origin': '*' } }); }
     return r.fulfill({ json: { worst }, headers: { 'access-control-allow-origin': '*' } });

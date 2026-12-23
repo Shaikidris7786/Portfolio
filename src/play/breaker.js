@@ -9,7 +9,7 @@ const COPIES = [
   ['btn', 'Download resume'], ['name', 'Shaik Idris (1)'], ['text', 'since Sept. 2026'], ['name', 'S. Idris'],
   ['btn', 'Resume_FINAL(3)'], ['name', 'Shaik Idris '], ['text', 'since 26-09'], ['name', 'shaik idris'],
 ];
-const SLOTS = 8, COLS = 2;
+const SLOTS = 8;
 let active = null;
 
 export async function breakPage(returnTo) {
@@ -32,15 +32,17 @@ export async function breakPage(returnTo) {
     if (card.hidden) { card.hidden = false; card.querySelector('button').focus({ preventScroll: true }); }
   }
   const q = (s) => bar.querySelector(s);
-  const tell = (t) => { q('p').textContent = t; };
+  const tell = (t) => { q('p').textContent = t; layer.classList.toggle('is-few', m.left <= 3); place(); };
 
-  function place() { // spread over the first screen, between the header and the bar
-    const top = document.querySelector('main').offsetTop + 8, h = Math.min(innerHeight, 900) - top - 118, full = document.documentElement.clientWidth, w = Math.min(full, 1100), edge = (full - w) / 2;
+  // The copies stay on the screen itself, between the header and the bar, each
+  // in its own patch: nothing you do to the page can carry or cover one.
+  function place() {
+    const top = document.querySelector('.site-header').getBoundingClientRect().bottom + 10, h = bar.getBoundingClientRect().top - 10 - top;
+    const full = document.documentElement.clientWidth, w = Math.min(full, 1100), edge = (full - w) / 2, cols = h < 300 && w > 560 ? 4 : 2, rows = SLOTS / cols;
     for (const b of layer.children) {
-      const s = Number(b.dataset.slot), row = Math.floor(s / COLS), col = s % COLS;
-      const x = (w / COLS) * col + ((s * 53) % 30) / 100 * (w / COLS);
-      b.style.left = `${edge + Math.max(8, Math.min(w - b.offsetWidth - 14, x))}px`;
-      b.style.top = `${top + (h / (SLOTS / COLS)) * (row + (col ? 0.35 : 0))}px`;
+      const s = Number(b.dataset.slot), row = Math.floor(s / cols), col = s % cols, spare = Math.max(0, w / cols - b.offsetWidth - 20);
+      b.style.left = `${edge + (w / cols) * col + 8 + ((s * 53) % 30) / 30 * spare}px`;
+      b.style.top = `${top + Math.max(0, h / rows - b.offsetHeight) * (col % 2 ? 0.9 : 0.1) + (h / rows) * row}px`;
     }
   }
   function spawn(n) {

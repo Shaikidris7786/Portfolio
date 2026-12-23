@@ -2,7 +2,7 @@
 // score, go on to a different one. Loaded the first time someone wants to play.
 import { W, H, palette } from './draw.js';
 import { createOrder } from './order.js';
-import { create as stack } from './stack.js';
+import { create as recipe } from './recipe.js';
 import { create as pour } from './pour.js';
 import { create as run_ } from './run.js';
 import { create as sprinkle } from './catch.js';
@@ -11,10 +11,10 @@ import { visit } from '../play/visit.js';
 
 const svg = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg>`;
 const GAMES = {
-  stack: { name: 'Stack the Shake', line: 'Drop scoops. Don’t topple.', how: 'A scoop swings above the cup. Drop it when it is over the middle, and build the tallest tower you can.', keys: 'Tap, click or press space to drop.', hint: 'Tap or press space to drop the scoop.', create: stack, icon: svg('M8 21h16l-2 8H10zM9 20a7 5 0 0 1 14 0M10 14a6 5 0 0 1 12 0M11.500 9a4.500 4.500 0 0 1 9 0') },
+  recipe: { name: 'Secret Recipe', line: 'Remember the order.', how: 'A customer shows you an order, once. Make it from memory, in the same order. Orders get longer.', keys: 'Tap or click the ingredients, or press 1 to 4.', hint: 'Watch the order, then tap the ingredients (or press 1 to 4).', create: recipe, icon: svg('M5 5h22v15H15l-5 6v-6H5zM11 12.5h.1M16 12.5h.1M21 12.5h.1') },
   pour: { name: 'Perfect Pour', line: 'Hold, then let go at the line.', how: 'Hold to pour. Let go when the juice reaches the green stripe. Too little or too much ends it.', keys: 'Hold your finger, the mouse or space.', hint: 'Hold to pour, let go at the line.', create: pour, icon: svg('M8 11l2.500 18h11L24 11M7 19h18M16 3v13') },
   run: { name: 'Cherry Run', line: 'Hop over the ice.', how: 'The cherry rolls by itself. Hop over every ice cube. It gets faster.', keys: 'Tap, click or press space to hop.', hint: 'Tap or press space to hop.', create: run_, icon: svg('M3 27h26M20 27v-8h8v8M10 17a5 5 0 1 0 .1 0M10 17q0-7 6-9') },
-  catch: { name: 'Sprinkle Catch', line: 'Slide the cup. Dodge chillies.', how: 'Catch the sprinkles and dodge the chillies. Three sprinkles on the floor ends it.', keys: 'Hold the left or right side to move, or use the ← → keys. Let go to stop.', hint: 'Hold the left or right side, or the ← → keys.', create: sprinkle, icon: svg('M7 19h18l-3 10H10zM10 4l2 4M20 3l-1 4M15 10l2 4M25 10l-2 3') },
+  catch: { name: 'Sprinkle Catch', line: 'Slide the cup. Dodge chillies.', how: 'Catch the sprinkles and dodge the chillies. Three sprinkles on the floor ends it. The cup shrinks as you score.', keys: 'Hold the left or right side to move, or use the ← → keys. Let go to stop.', hint: 'Hold the left or right side, or the ← → keys.', create: sprinkle, icon: svg('M7 19h18l-3 10H10zM10 4l2 4M20 3l-1 4M15 10l2 4M25 10l-2 3') },
 };
 const order = createOrder(Object.keys(GAMES));
 const SETTLE = 0.8;      // seconds of the ending to watch before the score
@@ -70,18 +70,19 @@ function build() {
 
   // One control for every game: press, and for pouring, release.
   const canvas = q('canvas');
-  // Where it was pressed matters only to the games that steer.
+  // Where it was pressed matters only to some games.
   let held = null; // the arrow key being held
-  const press = (x) => { if (playing()) live.game.state.press(x); };
+  const press = (x, y) => { if (playing()) live.game.state.press(x, y); };
   const release = () => { held = null; live.game?.state.release(); };
-  const at = (e) => { const r = canvas.getBoundingClientRect(); return ((e.clientX - r.left) / r.width) * W; };
-  canvas.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); press(at(e)); } });
-  canvas.addEventListener('pointermove', (e) => { if (e.buttons & 1 && live.game?.state.steers) press(at(e)); });
+  const at = (e) => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]; };
+  canvas.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); press(...at(e)); } });
+  canvas.addEventListener('pointermove', (e) => { if (e.buttons & 1 && live.game?.state.steers) press(...at(e)); });
   for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, release);
   dialog.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (!playing()) return;
     if (live.game.state.steers && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); held = e.key; press(e.key === 'ArrowLeft' ? 0 : W); return; }
+    if (live.game.state.key) { if (!e.repeat && live.game.state.key(e.key)) e.preventDefault(); return; }
     if (e.key !== ' ' || live.game.state.steers) return;
     if (e.target.closest('.game-close')) return;
     e.preventDefault();
@@ -119,7 +120,7 @@ function showWorst(list) {
   q('.losers').hidden = !list?.length;
   q('.losers ol').replaceChildren(...(list || []).map((w) => {
     const li = document.createElement('li');
-    li.textContent = `${w.name} · ${GAMES[w.game]?.name ?? 'a game'} · ${w.score}`;
+    li.textContent = `${w.name} · ${GAMES[w.game]?.name ?? 'a retired game'} · ${w.score}`;
     return li;
   }));
 }

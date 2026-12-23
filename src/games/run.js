@@ -2,18 +2,19 @@
 import { W, shape } from './draw.js';
 
 const FLOOR = 372, X = 86, R = 17, GRAVITY = 2100, HOP = 760, EARLY = 0.12;
-const CUBES = [[1, 1], [1, 1], [2, 1], [1, 2]]; // across, up
+// Ice by score, [across, up]: a warm-up, then longer blocks. From 25 it bites.
+const STAGES = [[0, [[1, 1]]], [9, [[1, 1], [2, 1]]], [15, [[2, 1], [1, 2]]], [20, [[1, 2], [2, 2]]], [25, [[3, 2], [4, 2]]]];
 const SIDE = 27;
 
 export function create({ rng = Math.random, calm = false } = {}) {
-  let gap = 1.9, wanted = 0, roll = 0, end = 0, count = 0;
+  let gap = 1.9, wanted = 0, roll = 0, end = 0, n = 0;
   const s = {
-    score: 0, over: false, reason: '', note: '', x: X, height: 0, vy: 0, grounded: true, speed: 175, items: [],
+    score: 0, over: false, reason: '', note: '', x: X, height: 0, vy: 0, grounded: true, speed: 205, items: [],
     press() { if (!s.over) { wanted = EARLY; hop(); } },
     release() {},
     update(dt) {
       if (s.over) { end += dt; return; }
-      s.speed = Math.min(340, 175 + s.score * 5);
+      s.speed = Math.min(330, 205 + s.score * 4);
       roll += (s.speed * dt) / R;
       if (!s.grounded) {
         s.vy += GRAVITY * dt; s.height -= s.vy * dt;
@@ -22,9 +23,9 @@ export function create({ rng = Math.random, calm = false } = {}) {
       // A press just before landing counts as soon as it lands.
       wanted -= dt; hop();
       if ((gap -= dt) <= 0) {
-        const [across, up] = CUBES[count++ < 3 ? 0 : Math.floor(rng() * CUBES.length)];
+        const [across, up] = pick();
         s.items.push({ x: W + 20, w: across * SIDE, h: up * SIDE, across, up, passed: false });
-        gap = 1.15 + rng() * 0.9;
+        n++; gap = Math.max(1.02, 1.35 - n * 0.013) + rng() * Math.max(0.25, 0.8 - n * 0.02);
       }
       for (const o of s.items) {
         o.x -= s.speed * dt;
@@ -53,6 +54,7 @@ export function create({ rng = Math.random, calm = false } = {}) {
       g.restore();
     },
   };
+  function pick() { const [, kinds] = STAGES.findLast(([from]) => n >= from); return kinds[Math.floor(rng() * kinds.length)]; }
   function hop() { if (wanted > 0 && s.grounded) { s.grounded = false; s.vy = -HOP; wanted = 0; } }
   return s;
 }
