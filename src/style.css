@@ -402,6 +402,9 @@ html:not(.js) .js-only { display: none; }
   .wordmark { font-size: 1.15rem; gap: 0.25rem; }
 }
 @media (max-width: 340px) {
+  .glance dl div { grid-template-columns: 5.2rem 1fr; gap: 0.6rem; }
+  .glance dt { font-size: 0.82rem; }
+  .glance dd { font-size: 0.9rem; }
   .site-header .mark { display: none; }
   .actions .btn { padding: 0.5rem 0.6rem; font-size: 0.82rem; }
   .actions { gap: 0.4rem; }

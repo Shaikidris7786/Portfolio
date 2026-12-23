@@ -124,7 +124,7 @@ await check('at a glance: the facts a recruiter looks for, straight after the he
     const { ctx, page } = await open(opts);
     const g = page.locator('#now .glance');
     const text = (await g.innerText()).replace(/\s+/g, ' ');
-    for (const want of [/4 years/, /Saudi Arabia/, /\bUS\b/, /\bUK\b/, /IELTS.*8/, /MBA/, /Hyderabad/]) assert.match(text, want);
+    for (const want of [/4 years/, /Raised in Saudi Arabia for 14 years/, /\bUS\b/, /\bUK\b/, /English \(IELTS band 8\), Hindi, Urdu, Telugu/, /Arabic script/, /MBA/, /Hyderabad/]) assert.match(text, want);
     const r = await g.boundingBox();
     assert.ok(r.x >= 0 && r.x + r.width <= page.viewportSize().width, 'fits the screen');
     // Small enough to take in without scrolling.
