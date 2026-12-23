@@ -1255,7 +1255,80 @@ await check('pop-ups: fit every screen in light and dark, and close back to thei
 await check('new things download only when someone wants them', async () => {
   const { ctx, page } = await open();
   const got = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name));
-  for (const f of ['mess.js', 'vp.js', 'breaker.js', 'receipt.js', 'play.css']) assert.ok(!got.some((n) => n.endsWith(f)), f);
+  for (const f of ['mess.js', 'vp.js', 'breaker.js', 'receipt.js', 'tour.js', 'play.css']) assert.ok(!got.some((n) => n.endsWith(f)), f);
+  await ctx.close();
+});
+
+await check('before and after: drag, tap, touch or arrow keys wipe the mess clean', async () => {
+  for (const opts of [{}, PHONE]) {
+    const { ctx, page, errors } = await open(opts);
+    const w = page.locator('.wipe');
+    await w.scrollIntoViewIfNeeded(); await page.waitForTimeout(1500);
+    const at = () => w.evaluate((el) => Number(el.querySelector('input').value));
+    // What is on top at a spot: the messy side or the clean one.
+    const side = (f) => w.evaluate((el, f) => { const r = el.getBoundingClientRect(); return document.elementsFromPoint(r.left + r.width * f, r.top + r.height / 2).some((n) => n.closest('.wipe-before')) ? 'before' : 'after'; }, f);
+    assert.equal(await side(0.1), 'before'); assert.equal(await side(0.9), 'after');
+    const r = await w.boundingBox(), y = r.y + r.height / 2;
+    await page.mouse.move(r.x + r.width * 0.5, y); await page.mouse.down(); await page.mouse.move(r.x + r.width * 0.2, y, { steps: 4 }); await page.mouse.up();
+    assert.ok(Math.abs(await at() - 20) <= 2, `dragged to ${await at()}`);
+    assert.equal(await side(0.4), 'after');
+    await page.mouse.click(r.x + r.width * 0.8, y);
+    assert.ok(Math.abs(await at() - 80) <= 2, 'a tap moves it');
+    await w.locator('input').focus(); const was = await at(); await page.keyboard.press('ArrowLeft');
+    assert.ok(await at() < was, 'arrow keys');
+    await page.keyboard.press('Home'); assert.equal(await at(), 0); assert.equal(await side(0.05), 'after');
+    // Up and down still scrolls the page on a phone.
+    assert.match(await w.evaluate((el) => getComputedStyle(el).touchAction), /pan-y/);
+    // Nothing is cut off on either side.
+    const cut = await w.evaluate((el) => [...el.querySelectorAll('.wipe-side *')].filter((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).display !== 'inline').map((n) => n.textContent.slice(0, 30)));
+    assert.deepEqual(cut, []);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+await check('tour: goes through the story by itself and ends on a way to reach Shaik', async () => {
+  for (const opts of [{}, PHONE, devices['iPhone SE'], devices['iPhone 13 landscape'], { reducedMotion: 'reduce' }]) {
+    const { ctx, page, errors } = await open(opts);
+    await page.getByRole('button', { name: /60-second tour/ }).click();
+    const bar = page.locator('.tour'); await bar.waitFor();
+    const said = new Set();
+    for (let i = 0; i < 8; i++) {
+      await page.waitForTimeout(opts.reducedMotion ? 150 : 1000);
+      const s = await page.evaluate(() => { const t = document.querySelector('.is-toured').getBoundingClientRect(), b = document.querySelector('.tour').getBoundingClientRect(), top = document.querySelector('.site-header').getBoundingClientRect().bottom; const seen = Math.min(t.bottom, b.top) - Math.max(t.top, top); return { say: document.querySelector('.tour p').textContent, seen: Math.round(seen), need: Math.round(Math.min(t.height, b.top - top) * 0.6), side: t.right > 20 && t.left < innerWidth - 20, bar: b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth }; });
+      assert.ok(s.seen >= s.need && s.side && s.bar, `${JSON.stringify(opts.viewport ?? 'laptop')} step ${i}: ${JSON.stringify(s)}`);
+      said.add(s.say);
+      if (i < 7) await page.evaluate(() => { const t = window.__portfolio.tour; const n = t.step; while (t.step === n) t.tick(0.5); });
+    }
+    assert.equal(said.size, 8);
+    assert.ok(await bar.getByRole('link', { name: /resume/i }).isVisible());
+    await bar.getByRole('button', { name: /message/i }).click();
+    await page.locator('#contact-dialog[open]').waitFor();
+    assert.equal(await bar.count(), 0); assert.equal(await page.locator('.is-toured').count(), 0);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+await check('tour: runs on its own, pauses when the reader takes over, and can be stopped', async () => {
+  const { ctx, page } = await open();
+  await page.getByRole('button', { name: /60-second tour/ }).click();
+  const t = () => page.evaluate(() => window.__portfolio.tour.time);
+  await page.waitForFunction(() => window.__portfolio.tour?.time > 0.5);
+  await page.mouse.move(600, 300); await page.mouse.wheel(0, 200); await page.waitForTimeout(150);
+  const held = await t(); await page.waitForTimeout(500);
+  assert.equal(await t(), held, 'waits while they look around');
+  await page.locator('.tour').getByRole('button', { name: 'Play' }).click();
+  await page.waitForFunction((h) => window.__portfolio.tour.time > h, held);
+  await page.getByRole('button', { name: 'Next' }).click(); assert.equal(await page.evaluate(() => window.__portfolio.tour.step), 1);
+  await page.getByRole('button', { name: 'Back', exact: true }).click(); assert.equal(await page.evaluate(() => window.__portfolio.tour.step), 0);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.tour').count(), 0);
+  // Starting something else ends the tour, so two bars never share the screen.
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.getByRole('button', { name: /60-second tour/ }).click(); await page.locator('.tour').waitFor();
+  await page.evaluate(() => document.querySelector('[data-toy=break]').click()); await page.locator('.mend').waitFor();
+  assert.equal(await page.locator('.tour').count(), 0);
+  await page.evaluate(() => document.querySelector('[data-toy=tour]').click()); await page.locator('.tour').waitFor();
+  assert.equal(await page.locator('.mend').count(), 0);
   await ctx.close();
 });
 

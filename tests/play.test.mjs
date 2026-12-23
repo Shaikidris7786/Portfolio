@@ -128,3 +128,15 @@ test('losers: a place is offered only for beating the worst three at being bad',
   assert.equal(badEnough(w, { score: 2, ms: 950 }), false);
   assert.equal(badEnough(w, { score: 0, ms: 200 }), false);
 });
+
+// ---------- The 60-second tour ----------
+import { STEPS } from '../src/play/tour-plan.js';
+import { readFileSync } from 'node:fs';
+test('tour: it is sixty seconds, with time to read every line', () => {
+  assert.equal(STEPS.reduce((n, s) => n + s.seconds, 0), 60);
+  for (const s of STEPS) assert.ok(s.say.split(/\s+/).length / s.seconds <= 3, `too fast: ${s.say}`);
+});
+test('tour: every number it says is already on the page', () => {
+  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/<[^>]+>/g, '');
+  for (const s of STEPS) for (const n of s.say.match(/\$?\d[\d,.]*\d[+%MK]?|\b\d\b/g) ?? []) assert.ok(page.includes(n), `${n} is not on the page`);
+});

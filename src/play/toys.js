@@ -3,11 +3,13 @@
 import { sendForm } from '../send.js';
 import { clockLine } from './clock.js';
 import { visit } from './visit.js';
+import './wipe.js';
 
 const TOYS = {
   mess: () => import('./mess.js').then((m) => m.openMess),
   call: () => import('./vp.js').then((m) => m.openCall),
   break: () => import('./breaker.js').then((m) => m.breakPage),
+  tour: () => import('./tour.js').then((m) => m.openTour),
   receipt: () => import('./receipt.js').then((m) => m.openReceipt),
 };
 for (const b of document.querySelectorAll('[data-toy]')) {
