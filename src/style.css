@@ -242,6 +242,7 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 .wipe-after li { border-color: var(--mint); }
 .wipe-after b { font: 700 1.2rem/1.15 var(--serif); }
 .wipe-after em { font-weight: 600; }
+.wipe-after span { font-size: 0.9rem; }
 .wipe-before { background: var(--card); clip-path: inset(0 calc(100% - var(--at)) 0 0); font: 400 0.82rem/1.3 ui-monospace, Menlo, Consolas, monospace; }
 .wipe-before li:nth-child(even) { background: color-mix(in srgb, var(--pink-2) 45%, transparent); }
 .wipe-before b { font-weight: 400; }
