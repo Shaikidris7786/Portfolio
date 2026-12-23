@@ -1098,13 +1098,16 @@ await check('broken page: duplicates come back until the source is fixed, then i
     assert.ok(near < 0.25 && top && tall >= 44, `${near} ${top} ${tall}`);
     await fix.click();
     assert.equal(await fix.isVisible(), false);
-    // You see it being fixed: the job that makes the copies is unplugged.
-    const wire = card.locator('svg.source');
-    await wire.waitFor();
-    assert.match(await card.locator('h3').innerText(), /Fixing/);
+    // The three usual causes are checked, one is found, and you see it fixed.
+    assert.equal(await card.locator('.causes li').count(), 3);
+    await card.locator('.causes li.is-found').waitFor();
+    assert.equal(await card.locator('.causes li.is-found').count(), 1);
+    await card.locator('svg.source').waitFor();
     await card.locator('svg.source.is-cut').waitFor();
     await card.locator('h3', { hasText: 'Source fixed' }).waitFor();
-    assert.match(await card.innerText(), /disconnected/);
+    assert.match(await card.innerText(), /any of the three/);
+    const fits = await card.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    assert.ok(fits, 'the whole card is on the screen');
     await card.getByRole('button', { name: /Merge the last 6/ }).click();
     assert.equal(await card.isVisible(), false);
     for (let i = 0; i < 30 && await page.locator('.dupe:not(.is-gone)').count(); i++) await mergeOne();
@@ -1143,6 +1146,27 @@ await check('broken page: new copies are seen before anything is said about them
     await ctx.close();
   }
 });
+await check('broken page: three goes find three different causes, each with its own picture', async () => {
+  const { ctx, page, errors } = await open(devices['iPhone SE']);
+  const seen = new Set(), pictures = new Set();
+  for (let n = 0; n < 3; n++) {
+    await page.evaluate(() => document.querySelector('[data-toy=break]').click());
+    await page.locator('.dupe').first().waitFor();
+    for (let i = 0; i < 5; i++) await page.evaluate(() => [...document.querySelectorAll('.dupe:not(.is-gone)')].at(-1).click());
+    const card = page.locator('.leak');
+    await card.getByRole('button', { name: 'Fix the source' }).click();
+    const list = await card.locator('.causes').innerText();
+    for (const want of [/set up wrong/, /Two jobs/, /already duplicated/]) assert.match(list, want);
+    await card.locator('.is-found').waitFor(); seen.add(await card.locator('.is-found').innerText());
+    await card.locator('svg.source.is-done').waitFor(); pictures.add(await card.locator('svg.source').getAttribute('aria-label'));
+    const fits = await card.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    assert.ok(fits, 'fits a small phone');
+    await page.keyboard.press('Escape');
+  }
+  assert.equal(seen.size, 3); assert.equal(pictures.size, 3);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
 await check('broken page: leaving while new copies are arriving leaves nothing behind', async () => {
   const { ctx, page, errors } = await open();
   await toy(page, 'Break this page');
@@ -1161,7 +1185,7 @@ await check('broken page: every copy can be pressed all the way to the last one,
     if (act === 'scroll') { await page.waitForTimeout(700); await page.mouse.wheel(0, 500).catch(() => {}); await page.evaluate(() => scrollTo({ top: 500, behavior: 'instant' })); }
     if (act === 'turn') await page.setViewportSize({ width: 740, height: 340 });
     let done = false;
-    for (let k = 0; k < 90 && !done; k++) {
+    for (let k = 0; k < 110 && !done; k++) {
       await page.waitForTimeout(320);
       const r = await page.evaluate(() => {
         const big = document.querySelector('.leak:not([hidden]) button');

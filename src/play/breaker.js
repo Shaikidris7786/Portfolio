@@ -3,6 +3,7 @@
 import { loadStyles, calm } from './popup.js';
 import { createMend } from './mend.js';
 import { visit } from './visit.js';
+import { CAUSES, nextCause } from './source.js';
 
 const COPIES = [
   ['name', 'Shaik Idris'], ['btn', 'Resume_final_v2'], ['name', 'IDRIS, SHAIK'], ['text', 'since 09/2026'],
@@ -10,15 +11,6 @@ const COPIES = [
   ['btn', 'Resume_FINAL(3)'], ['name', 'Shaikh Idriss'], ['text', 'since 26-09'], ['name', 'shaik idris'],
 ];
 const SLOTS = 8;
-// Two things feed the contacts; the second is a job that copies everybody again.
-const SOURCE = `<svg class="source" viewBox="0 0 300 150" role="img" aria-label="Two sources feed the contacts. The duplicate job is unplugged.">
-  <path class="wire" d="M100 34H156V62H200"/><g class="plug"><path class="wire" d="M100 118H142"/><path class="pin" d="M142 108h10v20h-10z M152 113h7 M152 123h7"/></g><path class="wire wire-b" d="M159 118H172V88H200"/>
-  <g class="flow"><circle r="5"><animateMotion dur="0.9s" repeatCount="indefinite" path="M100 34H156V62H200"/></circle></g>
-  <g class="flow flow-b"><circle r="5"><animateMotion dur="0.6s" repeatCount="indefinite" path="M100 118H172V88H200"/></circle><circle r="5"><animateMotion dur="0.6s" begin="-0.3s" repeatCount="indefinite" path="M100 118H172V88H200"/></circle></g>
-  <rect x="4" y="14" width="96" height="40" rx="9"/><text x="52" y="39">CRM</text>
-  <g class="job-b"><rect x="4" y="98" width="96" height="40" rx="9"/><text x="52" y="123">Duplicate job</text></g>
-  <rect x="200" y="48" width="96" height="54" rx="9"/><text x="248" y="80">Contacts</text>
-  <path class="spark" d="M166 96v-10M178 102l7-7M154 102l-7-7"/><g class="tick"><circle cx="290" cy="50" r="13"/><path d="M284 50l4 5 8-9"/></g></svg>`;
 let active = null;
 
 export async function breakPage(returnTo) {
@@ -97,21 +89,27 @@ export async function breakPage(returnTo) {
     });
     later(300 + n * 450 + 2200, () => show('Different duplicates turned up', 'You merged some, and new ones took their place. Something is still making them. Let’s fix the source.', 'Fix the source', fixSource));
   }
-  // Watch the job that makes the copies being unplugged.
+  // Check the three usual causes, find one, and watch it being fixed.
   function fixSource() {
     m.fixSource();
     act = () => {};
-    card.querySelector('h3').textContent = 'Fixing the source…';
-    card.querySelector('p').textContent = 'A second job was copying every contact again.';
-    card.querySelector('button').hidden = true;
-    card.querySelector('.picture').innerHTML = SOURCE;
-    const svg = card.querySelector('.source');
-    later(1500, () => svg.classList.add('is-cut'));
-    later(2700, () => {
-      svg.classList.add('is-done');
-      card.querySelector('h3').textContent = 'Source fixed';
-      card.querySelector('p').textContent = 'The duplicate job is disconnected. No new copies this time.';
-      const b = card.querySelector('button');
+    const found = nextCause(), cause = CAUSES[found], b = card.querySelector('button'), picture = card.querySelector('.picture');
+    const say = (title, line) => { card.querySelector('h3').textContent = title; card.querySelector('p').textContent = line; };
+    say('Finding the source…', 'It is usually one of these three.');
+    b.hidden = true;
+    picture.innerHTML = `<ol class="causes">${CAUSES.map((c) => `<li>${c.name}</li>`).join('')}</ol>`;
+    const items = [...picture.querySelectorAll('li')], LOOK = 600;
+    items.forEach((li, i) => later(300 + i * LOOK, () => { items[i - 1]?.classList.remove('is-looking'); li.classList.add('is-looking'); }));
+    later(300 + items.length * LOOK, () => {
+      items.forEach((li, i) => { li.classList.remove('is-looking'); li.classList.add(i === found ? 'is-found' : 'is-clear'); });
+      say('Found it', 'This time, it is this one.');
+    });
+    const fix = 300 + items.length * LOOK + 1400;
+    later(fix, () => { say('Fixing the source…', cause.name + '.'); picture.innerHTML = cause.picture; });
+    later(fix + 1400, () => picture.firstChild.classList.add('is-cut'));
+    later(fix + 2300, () => {
+      picture.firstChild.classList.add('is-done');
+      say('Source fixed', `${cause.fixed} In real life it can be any of the three, or all at once.`);
       b.textContent = `Merge the last ${m.left}`; b.hidden = false; b.focus({ preventScroll: true });
       act = () => {
         card.hidden = true; busy = false;

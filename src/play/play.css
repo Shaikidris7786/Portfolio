@@ -74,20 +74,25 @@
 .dupe.is-back { box-shadow: 0 0 0 5px var(--mint); animation: pop 0.45s var(--ease) both, hello 0.4s ease-in-out 0.45s 3; }
 @keyframes hello { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg) scale(1.06); } }
 .picture:empty { display: none; } .picture { width: 100%; }
-/* The fix: copies stream in from both, then the second job is unplugged. */
+/* Finding the source: three usual causes, checked one by one. */
+.causes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; text-align: left; }
+.causes li { padding: 0.55rem 0.8rem; border: 1.5px solid var(--line); border-radius: 9px; font-weight: 600; font-size: 0.95rem; line-height: 1.3; transition: border-color 0.2s, background 0.2s, opacity 0.3s; }
+.causes .is-looking { border-color: var(--ink); background: var(--mint-2); } .causes .is-clear { opacity: 0.45; }
+.causes .is-found { border-color: var(--ink); background: var(--pink-2); box-shadow: 3px 3px 0 var(--pink); }
+/* Then a picture of it being fixed. */
 .source { display: block; width: 100%; overflow: visible; }
 .source rect { fill: var(--card); stroke: var(--ink); stroke-width: 2; }
-.source text { font: 600 13px var(--sans); fill: var(--ink); text-anchor: middle; }
+.source text { font: 600 13px var(--sans); fill: var(--ink); text-anchor: middle; } .source .small { font-size: 11px; font-weight: 500; }
 .source path { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.source .pin { fill: var(--pink-2); } .source .flow circle { fill: var(--mint); stroke: var(--ink); stroke-width: 1.5; } .source .flow-b circle { fill: var(--pink); }
-.source :is(.plug, .wire-b, .job-b, .flow-b, .tick, .spark) { transition: transform 0.45s var(--ease), opacity 0.4s; }
-.source .spark { opacity: 0; stroke: var(--pink); } .source .tick { opacity: 0; transform: scale(0.2); transform-origin: 290px 50px; }
+.source .pin { fill: var(--pink-2); } .source .row rect { fill: var(--mint-2); stroke-width: 1.5; } .source .row.bad rect { fill: var(--pink-2); }
+.source .flow { fill: var(--mint); stroke: var(--ink); stroke-width: 1.5; } .source .flow.bad { fill: var(--pink); }
+.source :is(.bad, .good, .fades, .plug, .tick) { transition: transform 0.5s var(--ease), opacity 0.4s; }
+.source :is(.good, .tick) { opacity: 0; } .source .tick { transform: scale(0.2); }
 .source .tick circle { fill: var(--mint); stroke: var(--ink); stroke-width: 2; } .source .tick path { stroke: #1f1a17; }
-.source.is-cut .plug { transform: translate(-1px, 0) rotate(16deg); transform-origin: 100px 118px; }
-.source.is-cut :is(.wire-b, .job-b) { opacity: 0.35; } .source.is-cut .job-b rect { stroke-dasharray: 5 5; }
-.source.is-cut .flow-b { opacity: 0; } .source.is-cut .spark { animation: spark 0.7s ease-out; }
+.source.is-cut .bad { opacity: 0; } .source.is-cut .good { opacity: 1; } .source.is-cut .fades { opacity: 0.35; } .source.is-cut .off rect { stroke-dasharray: 5 5; }
+.source.is-cut .row.bad { transform: translateY(var(--up)); }
+.source.is-cut .plug { transform: translateY(1px) rotate(38deg); transform-origin: 190px 116px; }
 .source.is-done .tick { opacity: 1; transform: none; }
-@keyframes spark { 20% { opacity: 1; } to { opacity: 0; } }
 .leak h3 { margin: 0; font-size: 1.6rem; } .leak p { margin: 0; line-height: 1.4; }
 .leak .btn { margin-top: 0.3rem; padding: 0.8rem 1.8rem; font-size: 1.1rem; border: 1.5px solid var(--ink); cursor: pointer; animation: nudge 1.1s ease-in-out 0.5s infinite; }
 @keyframes arrive { from { scale: 0.7; opacity: 0; pointer-events: none; } to { pointer-events: auto; } }
@@ -119,5 +124,5 @@ body:has(.tour) .back-to-top { display: none; }
 main > section:focus { outline: none; }
 @media (max-width: 520px) { .mend { flex-direction: column; align-items: stretch; } .mend div { justify-content: space-between; } }
 @media (max-height: 480px) { .tour { padding-top: 0.5rem; } .tour p { min-height: 0; margin: 0.3rem 0 0; font-size: 1rem; } .tour-end { position: absolute; right: 7rem; bottom: 0.4rem; margin: 0; } .toybox { width: min(680px, calc(100vw - 1rem)); } .receipt canvas { max-height: calc(100dvh - 9rem); } .chat { height: 22dvh; } }
-@media (prefers-reduced-motion: reduce) { .source .flow { display: none; } .source * { transition: none !important; animation: none !important; } .dupe.is-back { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .source .flow { display: none; } .source *, .causes li { transition: none !important; animation: none !important; } .dupe.is-back { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .dupe, .health i, .leak, .leak .btn { animation: none; transition: none; } }
