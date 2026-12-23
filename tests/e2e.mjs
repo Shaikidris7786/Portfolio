@@ -766,7 +766,7 @@ for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE]]) {
     assert.ok(got.length > 0);
     const names = await page.locator('.game-pick').allInnerTexts();
     assert.equal(names.length, 5);
-    for (const want of [/Secret Recipe/, /Perfect Pour/, /Cherry Run/, /Sprinkle Catch/, /Surprise me/]) assert.ok(names.some((n) => want.test(n)), `${want}`);
+    for (const want of [/Secret Recipe/, /Perfect Pour/, /Cherry Run/, /Odd One Out/, /Surprise me/]) assert.ok(names.some((n) => want.test(n)), `${want}`);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
@@ -800,7 +800,7 @@ await check('games: lose one, see the score, and the next is always a different 
     await go(page);
     seen.push(await gameId(page));
   }
-  assert.deepEqual([...seen].sort(), ['catch', 'pour', 'recipe', 'run']);
+  assert.deepEqual([...seen].sort(), ['odd', 'pour', 'recipe', 'run']);
   await lose(page);
   await page.getByRole('button', { name: /Play again/ }).waitFor();
   await page.waitForTimeout(500);
@@ -812,7 +812,7 @@ await check('games: lose one, see the score, and the next is always a different 
 
 await check('games: every game explains itself and waits for Start', async () => {
   const { ctx, page, errors } = await open(PHONE);
-  for (const name of [/Secret Recipe/, /Perfect Pour/, /Cherry Run/, /Sprinkle Catch/]) {
+  for (const name of [/Secret Recipe/, /Perfect Pour/, /Cherry Run/, /Odd One Out/]) {
     await openGames(page);
     await page.getByRole('button', { name }).tap();
     const box = page.locator('.game-intro');
@@ -823,36 +823,34 @@ await check('games: every game explains itself and waits for Start', async () =>
     assert.equal(await look(), before, `${name} started by itself`);
     await box.getByRole('button', { name: 'Start game' }).tap();
     assert.equal(await box.isVisible(), false);
-    if (!/Pour|Catch/.test(name)) { let moved = false; for (let i = 0; i < 20 && !moved; i++) { await page.waitForTimeout(100); moved = await look() !== before; } assert.ok(moved, `${name} runs`); }
+    if (!/Pour/.test(name)) { let moved = false; for (let i = 0; i < 20 && !moved; i++) { await page.waitForTimeout(100); moved = await look() !== before; } assert.ok(moved, `${name} runs`); }
     await page.locator('.game-close').tap();
   }
   assert.deepEqual(errors, []);
   await ctx.close();
 });
-await check('sprinkle catch: hold a side or an arrow key to move, let go to stop', async () => {
-  for (const [opts, act] of [[{}, 'mouse'], [{}, 'keys'], [PHONE, 'touch']]) {
+await check('odd one out: a tap, a click or the keyboard finds it', async () => {
+  for (const [opts, act] of [[{}, 'click'], [{}, 'keys'], [PHONE, 'tap']]) {
     const { ctx, page, errors } = await open(opts);
     await openGames(page);
-    await page.getByRole('button', { name: /Sprinkle Catch/ }).click(); await go(page);
-    const x = () => page.evaluate(() => window.__portfolio.game.state.x);
-    const b = await page.locator('.game-stage canvas').boundingBox();
-    const cdp = act === 'touch' ? await ctx.newCDPSession(page) : null;
-    for (const side of [1, -1]) {
-      const px = b.x + b.width * (side > 0 ? 0.8 : 0.2), py = b.y + b.height / 2, was = await x();
-      if (act === 'mouse') { await page.mouse.move(px, py); await page.mouse.down(); }
-      if (act === 'keys') await page.keyboard.down(side > 0 ? 'ArrowRight' : 'ArrowLeft');
-      if (act === 'touch') await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: px, y: py }] });
-      await page.waitForTimeout(200);
-      if (act === 'mouse') await page.mouse.up();
-      if (act === 'keys') await page.keyboard.up(side > 0 ? 'ArrowRight' : 'ArrowLeft');
-      if (act === 'touch') await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await page.waitForTimeout(60);
-      const now = await x();
-      assert.ok((now - was) * side > 10, `${act} ${side}: ${was} to ${now}`);
-      await page.waitForTimeout(150);
-      assert.equal(await x(), now, `${act}: stops`);
+    await page.getByRole('button', { name: /Odd One Out/ }).click(); await go(page);
+    for (let k = 1; k <= 6; k++) {
+      await page.waitForFunction(() => window.__portfolio.game.state.phase === 'look');
+      const spot = await page.evaluate(() => { const s = window.__portfolio.game.state, c = s.cell(s.odd), side = Math.sqrt(s.n); return { x: (c.x + c.size / 2) / 360, y: (c.y + c.size / 2) / 480, side, col: s.odd % side, row: Math.floor(s.odd / side) }; });
+      const b = await page.locator('.game-stage canvas').boundingBox(), px = b.x + b.width * spot.x, py = b.y + b.height * spot.y;
+      if (act === 'click') await page.mouse.click(px, py);
+      if (act === 'tap') await page.touchscreen.tap(px, py);
+      if (act === 'keys') {
+        for (let i = 0; i < spot.side; i++) { await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowUp'); }
+        for (let i = 0; i < spot.col; i++) await page.keyboard.press('ArrowRight');
+        for (let i = 0; i < spot.row; i++) await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+      }
+      assert.equal(await page.evaluate(() => window.__portfolio.game.state.score), k, `${act} ${k}`);
     }
-    assert.equal(await page.evaluate(() => scrollY), 0, 'page scrolled');
+    // The close button still answers to Enter while a game is on.
+    await page.locator('.game-close').focus(); await page.keyboard.press('Enter');
+    assert.equal(await page.locator('dialog.games[open]').count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   }
@@ -1232,7 +1230,7 @@ await check('time of day: coffee in the morning, a shake by day, chocolate at mi
 await check('losers board: shows the week, offers a place only to the truly bad, and asks first', async () => {
   const { ctx, page, errors } = await open();
   const sent = [];
-  const worst = [{ name: 'Soggy Waffle', game: 'pour', score: 0, ms: 1200 }, { name: 'Wobbly Straw', game: 'recipe', score: 1, ms: 2000 }, { name: 'Sleepy Mango', game: 'catch', score: 2, ms: 3000 }];
+  const worst = [{ name: 'Soggy Waffle', game: 'pour', score: 0, ms: 1200 }, { name: 'Wobbly Straw', game: 'recipe', score: 1, ms: 2000 }, { name: 'Sleepy Mango', game: 'odd', score: 2, ms: 3000 }];
   await page.route('https://shaik-idris.netlify.app/api/losers', (r) => {
     if (r.request().method() === 'POST') { sent.push(JSON.parse(r.request().postData())); return r.fulfill({ json: { you: 'Dizzy Crumb', worst }, headers: { 'access-control-allow-origin': '*' } }); }
     return r.fulfill({ json: { worst }, headers: { 'access-control-allow-origin': '*' } });

@@ -5,7 +5,7 @@ import { createOrder } from './order.js';
 import { create as recipe } from './recipe.js';
 import { create as pour } from './pour.js';
 import { create as run_ } from './run.js';
-import { create as sprinkle } from './catch.js';
+import { create as odd } from './odd.js';
 import { getWorst, addMe, badEnough } from '../play/losers.js';
 import { visit } from '../play/visit.js';
 
@@ -14,7 +14,7 @@ const GAMES = {
   recipe: { name: 'Secret Recipe', line: 'Remember the order.', how: 'A customer shows you an order, once. Make it from memory, in the same order. Orders get longer.', keys: 'Tap or click the ingredients, or press 1 to 4.', hint: 'Watch the order, then tap the ingredients (or press 1 to 4).', create: recipe, icon: svg('M5 5h22v15H15l-5 6v-6H5zM11 12.5h.1M16 12.5h.1M21 12.5h.1') },
   pour: { name: 'Perfect Pour', line: 'Hold, then let go at the line.', how: 'Hold to pour. Let go when the juice reaches the green stripe. Too little or too much ends it.', keys: 'Hold your finger, the mouse or space.', hint: 'Hold to pour, let go at the line.', create: pour, icon: svg('M8 11l2.500 18h11L24 11M7 19h18M16 3v13') },
   run: { name: 'Cherry Run', line: 'Hop over the ice.', how: 'The cherry rolls by itself. Hop over every ice cube. It gets faster.', keys: 'Tap, click or press space to hop.', hint: 'Tap or press space to hop.', create: run_, icon: svg('M3 27h26M20 27v-8h8v8M10 17a5 5 0 1 0 .1 0M10 17q0-7 6-9') },
-  catch: { name: 'Sprinkle Catch', line: 'Slide the cup. Dodge chillies.', how: 'Catch the sprinkles and dodge the chillies. Three sprinkles on the floor ends it. The cup shrinks as you score.', keys: 'Hold the left or right side to move, or use the ← → keys. Let go to stop.', hint: 'Hold the left or right side, or the ← → keys.', create: sprinkle, icon: svg('M7 19h18l-3 10H10zM10 4l2 4M20 3l-1 4M15 10l2 4M25 10l-2 3') },
+  odd: { name: 'Odd One Out', line: 'One shake is different.', how: 'One shake is not quite like the others. Find it before the time runs out. The trays get bigger and sneakier.', keys: 'Tap or click it, or use the arrow keys and Enter.', hint: 'Tap the one that is different (or arrow keys and Enter).', create: odd, icon: svg('M4 9h9l-1.500 9h-6zM19 9h9l-1.500 9h-6zM11.500 21h9l-1.500 8h-6zM16 21l3-6') },
 };
 const order = createOrder(Object.keys(GAMES));
 const SETTLE = 0.8;      // seconds of the ending to watch before the score
@@ -71,24 +71,21 @@ function build() {
   // One control for every game: press, and for pouring, release.
   const canvas = q('canvas');
   // Where it was pressed matters only to some games.
-  let held = null; // the arrow key being held
   const press = (x, y) => { if (playing()) live.game.state.press(x, y); };
-  const release = () => { held = null; live.game?.state.release(); };
+  const release = () => live.game?.state.release();
   const at = (e) => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]; };
   canvas.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); press(...at(e)); } });
-  canvas.addEventListener('pointermove', (e) => { if (e.buttons & 1 && live.game?.state.steers) press(...at(e)); });
   for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, release);
   dialog.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (!playing()) return;
-    if (live.game.state.steers && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); held = e.key; press(e.key === 'ArrowLeft' ? 0 : W); return; }
+    if (e.target.closest('.game-close') && (e.key === ' ' || e.key === 'Enter')) return;
     if (live.game.state.key) { if (!e.repeat && live.game.state.key(e.key)) e.preventDefault(); return; }
-    if (e.key !== ' ' || live.game.state.steers) return;
-    if (e.target.closest('.game-close')) return;
+    if (e.key !== ' ') return;
     e.preventDefault();
     if (!e.repeat) press();
   });
-  dialog.addEventListener('keyup', (e) => { if (e.key === ' ') { if (playing() && !e.target.closest('.game-close')) e.preventDefault(); release(); } else if (e.key === held) release(); });
+  dialog.addEventListener('keyup', (e) => { if (e.key === ' ') { if (playing() && !e.target.closest('.game-close')) e.preventDefault(); release(); } });
 }
 
 const playing = () => live.game?.started && q('.game-over').hidden;

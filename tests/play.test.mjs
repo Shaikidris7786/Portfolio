@@ -94,7 +94,7 @@ test('losers: junk is refused and storage cannot be filled up', async () => {
     assert.equal((await handle(post(bad), s, NOW)).status, 400, JSON.stringify(bad).slice(0, 60));
   }
   assert.equal(s.m.size, 0);
-  for (let i = 0; i < 60; i++) await handle(post({ game: 'catch', score: i, ms: 1000 + i }), s, NOW);
+  for (let i = 0; i < 60; i++) await handle(post({ game: 'odd', score: i, ms: 1000 + i }), s, NOW);
   assert.ok(s.m.size <= 20, `${s.m.size} kept`);
   assert.equal((await handle(new Request('https://x/api/losers', { method: 'DELETE' }), s, NOW)).status, 405);
 });
