@@ -5,7 +5,7 @@ export const STEPS = [
   { at: '#work .jobs', seconds: 7, say: 'Before that: four years at Gainsight, from intern to senior consultant.' },
   { at: '.numbers', seconds: 8, say: 'I looked after 15+ enterprise accounts, worth $3.5M, at 95% gross revenue retention.' },
   { at: '.wipe', seconds: 9, wipe: true, say: 'Messy data is my speciality. My biggest clean-up: 300,000 duplicate contacts.' },
-  { at: '.card-built:nth-child(2)', seconds: 7, say: '8 of my accounts were at risk of leaving. We won back 6.' },
+  { at: '.card-built:nth-child(2)', seconds: 7, say: 'I was given 8 accounts at risk of leaving. I got 6 of them to renew, and lost 2.' },
   { at: '#how .flow', seconds: 8, say: 'How I work: sit with people, find the decisions they repeat, then build agents for them.' },
   { at: '#contact h2', seconds: 7, say: "That's the minute. Got a messy problem? I'd love to hear it." },
 ];
