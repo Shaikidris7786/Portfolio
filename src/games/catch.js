@@ -1,22 +1,20 @@
-// Sprinkle Catch: the cup never stops; press to turn it around. Catch the
-// sprinkles, dodge the chillies, and don't let three sprinkles hit the floor.
+// Sprinkle Catch: hold a side to slide the cup that way, let go to stop. Catch
+// the sprinkles, dodge the chillies, and don't let three sprinkles hit the floor.
 import { W, H, TINTS, shape, text, cup, cherry } from './draw.js';
 
-const CUP_Y = 410, HALF = 44, LEFT = 52, RIGHT = W - 52;
+const CUP_Y = 410, HALF = 44, LEFT = 52, RIGHT = W - 52, SPEED = 310;
 
 export function create({ rng = Math.random } = {}) {
   let gap = 0.5, lastX = W / 2, count = 0;
   const s = {
-    score: 0, over: false, reason: '', note: '', x: W / 2, dir: rng() < 0.5 ? -1 : 1, items: [], lives: 3, cupY: CUP_Y,
-    press() { if (!s.over) s.dir = -s.dir; },
-    release() {},
+    score: 0, over: false, reason: '', note: '', x: W / 2, dir: 0, steers: true, items: [], lives: 3, cupY: CUP_Y,
+    press(x) { s.dir = x < W / 2 ? -1 : 1; },
+    release() { s.dir = 0; },
     update(dt) {
       if (s.over) return;
-      const speed = Math.min(300, 165 + s.score * 4);
-      s.x += s.dir * speed * dt;
-      if (s.x < LEFT) { s.x = LEFT; s.dir = 1; } else if (s.x > RIGHT) { s.x = RIGHT; s.dir = -1; }
+      s.x = Math.min(RIGHT, Math.max(LEFT, s.x + s.dir * SPEED * dt));
       gap -= dt;
-      if (gap <= 0) spawn(speed);
+      if (gap <= 0) spawn();
       for (const i of s.items) {
         const was = i.y;
         i.y += i.v * dt; i.a += dt * 3;
@@ -43,17 +41,22 @@ export function create({ rng = Math.random } = {}) {
         g.restore();
       }
       cup(g, pal, s.x, CUP_Y, { rim: HALF, base: 32, h: 50 });
-      // Which way it is heading.
-      g.fillStyle = '#1f1a17'; g.beginPath(); g.moveTo(s.x + s.dir * 14, CUP_Y + 30); g.lineTo(s.x - s.dir * 6, CUP_Y + 20); g.lineTo(s.x - s.dir * 6, CUP_Y + 40); g.fill();
+      // Where to press: an arrow on each side, brighter while it is held.
+      for (const d of [-1, 1]) {
+        const x = d < 0 ? 30 : W - 30, y = 250;
+        g.globalAlpha = s.dir === d ? 1 : 0.35;
+        shape(g, pal, s.dir === d ? pal.pink : null, (p) => { p.moveTo(x + d * 11, y); p.lineTo(x - d * 9, y - 15); p.lineTo(x - d * 9, y + 15); p.closePath(); });
+        g.globalAlpha = 1;
+      }
       for (let i = 0; i < s.lives; i++) cherry(g, pal, 24 + i * 28, 34);
       text(g, 'lives', 24 + s.lives * 28, 34, { size: 20, font: 'Caveat, cursive', color: pal.cocoa, align: 'left' });
     },
   };
-  function spawn(speed) {
+  function spawn() {
     const v = Math.min(270, 135 + s.score * 4);
     gap = Math.max(0.75, 1.35 - s.score * 0.02);
     // The next sprinkle is always close enough to get to.
-    const reach = speed * gap * 0.75;
+    const reach = SPEED * gap * 0.6;
     const x = Math.min(RIGHT, Math.max(LEFT, lastX + (rng() * 2 - 1) * reach));
     s.items.push({ kind: 'sprinkle', x, y: -20, v, a: rng() * 6, fill: TINTS[count % TINTS.length] });
     if (++count > 3 && rng() < 0.28) {

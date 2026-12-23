@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const SHOTS = process.argv[2] || null;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg' };
 const SECTIONS = ['top', 'now', 'work', 'numbers', 'built', 'play', 'how', 'toolkit', 'contact'];
 const { devices } = require('playwright');
 
@@ -717,6 +717,7 @@ const openGames = async (page) => {
   await page.locator('dialog.games[open] .game-pick').first().waitFor({ timeout: 5000 });
 };
 const lose = (page) => page.evaluate(() => { const g = window.__portfolio.game.state; g.reason = 'Test over.'; g.over = true; });
+const go = (page) => page.getByRole('button', { name: 'Start game' }).click();
 const gameId = (page) => page.evaluate(() => window.__portfolio.game.id);
 
 for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE]]) {
@@ -732,7 +733,7 @@ for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE]]) {
     assert.ok(got.length > 0);
     const names = await page.locator('.game-pick').allInnerTexts();
     assert.equal(names.length, 5);
-    for (const want of [/Stack the Shake/, /Perfect Pour/, /Clean the Data/, /Sprinkle Catch/, /Surprise me/]) assert.ok(names.some((n) => want.test(n)), `${want}`);
+    for (const want of [/Stack the Shake/, /Perfect Pour/, /Cherry Run/, /Sprinkle Catch/, /Surprise me/]) assert.ok(names.some((n) => want.test(n)), `${want}`);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
@@ -753,7 +754,7 @@ await check('games: dragging or right-clicking the milkshake does not open them'
 await check('games: lose one, see the score, and the next is always a different one', async () => {
   const { ctx, page, errors } = await open();
   await openGames(page);
-  await page.getByRole('button', { name: /Perfect Pour/ }).click();
+  await page.getByRole('button', { name: /Perfect Pour/ }).click(); await go(page);
   const seen = [await gameId(page)];
   assert.equal(seen[0], 'pour');
   for (let i = 0; i < 3; i++) {
@@ -763,9 +764,10 @@ await check('games: lose one, see the score, and the next is always a different 
     assert.match(await page.locator('.game-over').innerText(), /Test over\.[\s\S]*Score/i);
     await page.waitForTimeout(500);
     await next.click();
+    await go(page);
     seen.push(await gameId(page));
   }
-  assert.deepEqual([...seen].sort(), ['catch', 'clean', 'pour', 'stack']);
+  assert.deepEqual([...seen].sort(), ['catch', 'pour', 'run', 'stack']);
   await lose(page);
   await page.getByRole('button', { name: /Play again/ }).waitFor();
   await page.waitForTimeout(500);
@@ -775,29 +777,106 @@ await check('games: lose one, see the score, and the next is always a different 
   await ctx.close();
 });
 
-await check('games: mouse, touch and spacebar all play', async () => {
-  for (const [opts, act] of [[{}, 'mouse'], [{}, 'space'], [PHONE, 'tap']]) {
+await check('games: every game explains itself and waits for Start', async () => {
+  const { ctx, page, errors } = await open(PHONE);
+  for (const name of [/Stack the Shake/, /Perfect Pour/, /Cherry Run/, /Sprinkle Catch/]) {
+    await openGames(page);
+    await page.getByRole('button', { name }).tap();
+    const box = page.locator('.game-intro');
+    await box.waitFor();
+    assert.ok((await box.innerText()).length > 40, 'says how to play');
+    const look = () => page.locator('.game-stage canvas').evaluate((c) => c.toDataURL());
+    const before = await look(); await page.waitForTimeout(400);
+    assert.equal(await look(), before, `${name} started by itself`);
+    await box.getByRole('button', { name: 'Start game' }).tap();
+    assert.equal(await box.isVisible(), false);
+    if (!/Pour|Catch/.test(name)) { await page.waitForTimeout(300); assert.notEqual(await look(), before, `${name} runs`); }
+    await page.locator('.game-close').tap();
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+await check('sprinkle catch: hold a side or an arrow key to move, let go to stop', async () => {
+  for (const [opts, act] of [[{}, 'mouse'], [{}, 'keys'], [PHONE, 'touch']]) {
     const { ctx, page, errors } = await open(opts);
     await openGames(page);
-    await page.getByRole('button', { name: /Sprinkle Catch/ }).click();
-    const dir = () => page.evaluate(() => window.__portfolio.game.state.dir);
-    await page.evaluate(() => { window.__portfolio.game.state.x = 180; });
-    const before = await dir();
-    if (act === 'mouse') await page.locator('.game-stage canvas').click();
-    if (act === 'space') await page.keyboard.press('Space');
-    if (act === 'tap') await page.locator('.game-stage canvas').tap();
-    assert.equal(await dir(), -before, act);
+    await page.getByRole('button', { name: /Sprinkle Catch/ }).click(); await go(page);
+    const x = () => page.evaluate(() => window.__portfolio.game.state.x);
+    const b = await page.locator('.game-stage canvas').boundingBox();
+    const cdp = act === 'touch' ? await ctx.newCDPSession(page) : null;
+    for (const side of [1, -1]) {
+      const px = b.x + b.width * (side > 0 ? 0.8 : 0.2), py = b.y + b.height / 2, was = await x();
+      if (act === 'mouse') { await page.mouse.move(px, py); await page.mouse.down(); }
+      if (act === 'keys') await page.keyboard.down(side > 0 ? 'ArrowRight' : 'ArrowLeft');
+      if (act === 'touch') await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: px, y: py }] });
+      await page.waitForTimeout(200);
+      if (act === 'mouse') await page.mouse.up();
+      if (act === 'keys') await page.keyboard.up(side > 0 ? 'ArrowRight' : 'ArrowLeft');
+      if (act === 'touch') await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(60);
+      const now = await x();
+      assert.ok((now - was) * side > 10, `${act} ${side}: ${was} to ${now}`);
+      await page.waitForTimeout(150);
+      assert.equal(await x(), now, `${act}: stops`);
+    }
     assert.equal(await page.evaluate(() => scrollY), 0, 'page scrolled');
     assert.deepEqual(errors, []);
     await ctx.close();
   }
 });
-
+await check('cherry run: tap, click and space all jump', async () => {
+  for (const [opts, act] of [[{}, 'mouse'], [{}, 'space'], [PHONE, 'tap']]) {
+    const { ctx, page } = await open(opts);
+    await openGames(page);
+    await page.getByRole('button', { name: /Cherry Run/ }).click(); await go(page);
+    if (act === 'mouse') await page.locator('.game-stage canvas').click();
+    if (act === 'space') await page.keyboard.press('Space');
+    if (act === 'tap') await page.locator('.game-stage canvas').tap();
+    await page.waitForFunction(() => window.__portfolio.game.state.height > 5, null, { timeout: 700 });
+    await ctx.close();
+  }
+});
+await check('play a game: a clear button beside the milkshake opens the games', async () => {
+  for (const opts of [{}, PHONE, NARROW, devices['iPhone SE'], { colorScheme: 'dark' }]) {
+    const { ctx, page } = await open(opts);
+    const b = page.locator('#top').getByRole('button', { name: 'Play a game', exact: true });
+    const r = await b.boundingBox(), vp = await page.evaluate(() => [innerWidth, innerHeight]);
+    assert.ok(r.x >= 0 && r.x + r.width <= vp[0] && r.y + r.height <= vp[1] && r.height >= 28, JSON.stringify([r, vp]));
+    await b.click();
+    await page.locator('dialog.games[open]').waitFor();
+    await page.keyboard.press('Escape');
+    assert.ok(await b.evaluate((el) => el === document.activeElement), 'focus back');
+    await ctx.close();
+  }
+});
+await check('speaker: the milkshake and the word shake along', async () => {
+  const { ctx, page, errors } = await open();
+  await waitShake(page);
+  await page.waitForFunction(() => window.__portfolio.shake.level() < 0.01);
+  await page.locator('.say-btn').click();
+  await page.waitForFunction(() => window.__portfolio.shake.level() > 0.05, null, { timeout: 2000 });
+  assert.ok(await page.locator('.say-btn.is-on').count(), 'word is marked as shaking');
+  assert.equal(await page.locator('dialog.games[open]').count(), 0, 'no game opens');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+await check('speaker: plays a real recording, ready before anything else loads', async () => {
+  for (const opts of [{}, PHONE]) {
+    // Even with the page's scripts blocked and no built-in voice, it speaks.
+    const ctx = await browser.newContext(opts), page = await ctx.newPage();
+    await page.route(/\.js$|fonts\./, (r) => r.abort());
+    await page.addInitScript(() => { delete window.speechSynthesis; Object.defineProperty(window, 'speechSynthesis', { value: undefined }); });
+    await page.goto(URL_);
+    await page.locator('.say-btn').click();
+    await page.waitForFunction(() => { const a = document.getElementById('say-audio'); return a.currentTime > 0.1 && !a.error; }, null, { timeout: 4000 });
+    await ctx.close();
+  }
+});
 await check('perfect pour: the juice is never hidden, not even inside the target', async () => {
   for (const opts of [{}, { colorScheme: 'dark' }]) {
     const { ctx, page, errors } = await open(opts);
     await openGames(page);
-    await page.getByRole('button', { name: /Perfect Pour/ }).click();
+    await page.getByRole('button', { name: /Perfect Pour/ }).click(); await go(page);
     for (const at of [-0.6, 0.5]) { // juice up to just below, then just above, the middle of the target
       await page.evaluate((k) => { const s = window.__portfolio.game.state; s.level = s.target + s.band * k; }, at);
       await page.waitForTimeout(120);
@@ -816,7 +895,7 @@ await check('perfect pour: the juice is never hidden, not even inside the target
 await check('games: holding space pours, letting go stops', async () => {
   const { ctx, page, errors } = await open();
   await openGames(page);
-  await page.getByRole('button', { name: /Perfect Pour/ }).click();
+  await page.getByRole('button', { name: /Perfect Pour/ }).click(); await go(page);
   await page.keyboard.down('Space');
   await page.waitForTimeout(350);
   await page.keyboard.down('Space'); // key repeat
@@ -871,7 +950,7 @@ for (const [label, opts] of [['320×568', devices['iPhone SE']], ['360×740', NA
       }
     };
     await fits('.game-pick, .game-close');
-    await page.getByRole('button', { name: /Clean the Data/ }).click();
+    await page.getByRole('button', { name: /Cherry Run/ }).click(); await go(page);
     await fits('.game-stage canvas, .game-hint, .game-close');
     await lose(page);
     await page.locator('.game-over').waitFor();
@@ -980,11 +1059,19 @@ await check('broken page: duplicates come back until the source is fixed, then i
     const mergeOne = () => page.evaluate(() => { const all = [...document.querySelectorAll('.dupe:not(.is-gone)')]; all.at(-1).click(); });
     for (let i = 0; i < start; i++) await mergeOne();
     assert.ok(await page.locator('.dupe:not(.is-gone)').count() > 0, 'they come back');
-    await bar.getByRole('button', { name: 'Find the source' }).click();
+    const card = page.locator('.leak'), fix = card.getByRole('button', { name: 'Fix the source' });
+    await fix.waitFor();
+    // In the middle of the screen, on top of everything, and big enough to tap.
+    await page.waitForTimeout(500);
+    const [near, top, tall] = await fix.evaluate((el) => { const r = el.getBoundingClientRect(); return [Math.abs(r.top + r.height / 2 - innerHeight / 2) / innerHeight, document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el, r.height]; });
+    assert.ok(near < 0.25 && top && tall >= 44, `${near} ${top} ${tall}`);
+    await fix.click();
+    assert.equal(await fix.isVisible(), false);
     for (let i = 0; i < 30 && await page.locator('.dupe:not(.is-gone)').count(); i++) await mergeOne();
-    assert.match(await bar.innerText(), /300,000/);
-    await bar.getByRole('button', { name: 'Close' }).click();
+    assert.match(await card.innerText(), /300,000/);
+    await card.getByRole('button', { name: 'Close' }).click();
     assert.equal(await page.locator('.dupe, .mend').count(), 0);
+    assert.equal(await page.locator('.leak').count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   }
@@ -1078,7 +1165,7 @@ await check('losers board: shows the week, offers a place only to the truly bad,
     await page.evaluate((n) => { const g = window.__portfolio.game.state; g.score = n; g.reason = 'Test over.'; g.over = true; }, score);
     await page.locator('.game-over').waitFor(); await page.waitForTimeout(500);
   };
-  await page.getByRole('button', { name: /Perfect Pour/ }).click();
+  await page.getByRole('button', { name: /Perfect Pour/ }).click(); await go(page);
   await end(9);
   assert.equal(await page.locator('.game-shame').isVisible(), false, '9 is not bad enough');
   await page.getByRole('button', { name: 'Play again' }).click();
@@ -1096,7 +1183,7 @@ await check('losers board: when it cannot be reached, the games carry on without
   await openGames(page);
   await page.waitForTimeout(300);
   assert.equal(await page.locator('.losers').isVisible(), false);
-  await page.getByRole('button', { name: /Perfect Pour/ }).click();
+  await page.getByRole('button', { name: /Perfect Pour/ }).click(); await go(page);
   await lose(page);
   await page.locator('.game-over').waitFor();
   assert.equal(await page.locator('.game-shame').isVisible(), false);

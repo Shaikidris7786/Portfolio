@@ -106,6 +106,23 @@
           <button class="say-btn" type="button" aria-label="Hear how to say Shaik">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
+          <audio id="say-audio" src="assets/shaik.mp3" preload="auto"></audio>
+          <script>
+            // Here, not in a module: it works the moment the button is on screen.
+            // A real recording, because many phones have no voice of their own.
+            (function () {
+              var btn = document.querySelector('.say-btn'), audio = document.getElementById('say-audio');
+              var on = function (v) { return function () { btn.classList.toggle('is-on', v); }; };
+              audio.onplaying = function () { on(true)(); dispatchEvent(new Event('say-shake')); }; audio.onended = audio.onpause = on(false);
+              btn.onclick = function () {
+                audio.currentTime = 0;
+                var p = audio.play();
+                if (p) p.catch(function () {
+                  if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('Shake'));
+                });
+              };
+            })();
+          </script>
         </p>
         <p class="pitch">Bring me your messiest customer problem. <button class="try-mess js-only" type="button" data-toy="mess" aria-haspopup="dialog">Drop it in the blender</button></p>
         <p class="role"><b>Currently:</b> Forward Deployed Engineer @ <b>Whatfix</b> <span class="since">since Sep 2026</span><br>
@@ -127,7 +144,7 @@
           <path class="line" pathLength="1" d="M36 94 C49 97.5 69 98 85 93.5" />
           <path class="dots" pathLength="1" d="M50 112 l1 1 M67 122 l1 1 M58 133 l1 1 M73 106 l1 1" />
         </svg></div>
-        <p class="note note--shake"><svg class="doodle arrow" viewBox="0 0 60 30" aria-hidden="true"><path pathLength="1" d="M57 20 C44 25 25 24 6 13" /><path pathLength="1" d="M13 7 C10 10 7 12 5 13 C9 14 12 16 14 19" /></svg>as in milkshake<small>tap it to play</small></p>
+        <p class="note note--shake"><span><svg class="doodle arrow" viewBox="0 0 60 30" aria-hidden="true"><path pathLength="1" d="M57 20 C44 25 25 24 6 13" /><path pathLength="1" d="M13 7 C10 10 7 12 5 13 C9 14 12 16 14 19" /></svg>as in milkshake</span><button class="play-btn js-only" type="button" aria-haspopup="dialog"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>Play a game</button></p>
       </div>
     </section>
 

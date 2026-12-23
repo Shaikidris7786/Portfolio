@@ -17,7 +17,12 @@
 .game-stage { position: relative; display: grid; place-items: center; }
 .game-stage canvas { display: block; width: min(100%, calc((100dvh - 9.5rem) * 0.75)); aspect-ratio: 3 / 4; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); outline: none; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .game-hint { min-height: 2.7em; margin-top: 0.5rem !important; text-align: center; font: 500 0.92rem/1.35 var(--sans); color: var(--ink-2); display: grid; place-items: center; }
-.game-over { position: absolute; display: grid; justify-items: center; gap: 0.35rem; width: min(92%, 310px); padding: 1rem 0.9rem; text-align: center; border: 1.5px solid var(--ink); border-radius: 14px; background: var(--paper); }
+.game-over, .game-intro { position: absolute; display: grid; justify-items: center; gap: 0.35rem; width: min(92%, 310px); padding: 1rem 0.9rem; text-align: center; border: 1.5px solid var(--ink); border-radius: 14px; background: var(--paper); }
+.game-intro { gap: 0.5rem; }
+.game-icon svg { display: block; width: 2.6rem; height: 2.6rem; fill: none; stroke: var(--cocoa); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.game-how { font: 500 1rem/1.4 var(--sans); }
+.game-keys { font: 600 0.92rem/1.35 var(--sans); color: var(--cocoa); }
+.game-intro .btn { margin-top: 0.3rem; font-size: 1.05rem; padding: 0.65rem 1.6rem; }
 .game-why { font: 600 1.35rem/1.15 var(--hand); color: var(--cocoa); }
 .game-total { font: 700 1.9rem/1.1 var(--serif); }
 .game-best { color: var(--ink-2); font-size: 0.9rem; }
@@ -30,7 +35,9 @@
   .game-menu { grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
   .game-hint { min-height: 1.4em; margin-top: 0.3rem !important; }
   .game-stage canvas { width: calc((100dvh - 7rem) * 0.75); }
-  .game-over { padding: 0.5rem 0.8rem; gap: 0.1rem; }
+  .game-over, .game-intro { padding: 0.5rem 0.8rem; gap: 0.1rem; }
+  .game-intro { width: min(92%, 420px); }
+  .game-icon { display: none; }
   .game-total { font-size: 1.3rem; }
 }
 /* The losers' board */

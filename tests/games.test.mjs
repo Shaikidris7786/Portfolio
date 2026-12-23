@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { create as stack } from '../src/games/stack.js';
 import { create as pour } from '../src/games/pour.js';
-import { create as clean } from '../src/games/clean.js';
+import { create as run } from '../src/games/run.js';
 import { create as sprinkle } from '../src/games/catch.js';
 import { createOrder } from '../src/games/order.js';
 
@@ -107,46 +107,46 @@ test('pour: a quick tap by someone who has not read the hint does not lose', () 
   assert.match(g.note, /hold/i);
 });
 
-test('clean: tapping only duplicates scores', () => {
-  const g = clean({ rng: seeded(3) });
-  play(g, (s) => { if (s.isDup && !s.handled) s.press(); }, { upTo: 25 });
-  assert.equal(g.score, 25);
-});
-test('clean: tapping a new person or missing a duplicate each end it', () => {
-  const a = clean({ rng: seeded(3) });
-  play(a, (s) => { if (s.prev && !s.handled) s.press(); }, { seconds: 30 });
-  const b = clean({ rng: seeded(3) });
-  play(b, null, { seconds: 60 });
-  assert.equal(a.over, true); assert.equal(b.over, true);
-  assert.notEqual(a.reason, b.reason);
-});
-test('clean: a duplicate is identical; anyone else differs by more than colour', () => {
+// Jumps when the next ice cube is `ahead` seconds away.
+const runBot = (ahead) => (s) => {
+  const o = s.items.find((i) => i.x + i.w > s.x);
+  if (o && s.grounded && (o.x - s.x) / s.speed < ahead()) s.press();
+};
+test('run: jumping in time clears cube after cube', () => {
   for (const seed of seeds) {
-    const g = clean({ rng: seeded(seed) });
-    let last = null, sinceDup = 0;
-    play(g, (s) => {
-      if (s.current !== last) {
-        last = s.current;
-        if (s.prev) {
-          const same = s.current.name === s.prev.name && s.current.hair === s.prev.hair;
-          assert.equal(same, s.isDup);
-          if (s.isDup) assert.equal(s.current.tint, s.prev.tint);
-          sinceDup = s.isDup ? 0 : sinceDup + 1;
-          assert.ok(sinceDup <= 3, 'too long without a duplicate');
-        }
-      }
-      if (s.isDup && !s.handled) s.press();
-    }, { upTo: 20 });
+    const g = run({ rng: seeded(seed) });
+    play(g, runBot(() => 0.25), { upTo: 40 });
+    assert.equal(g.score, 40, `seed ${seed} stopped at ${g.score}`);
   }
+});
+test('run: a person with ordinary timing does well, and never jumping loses', () => {
+  const scores = seeds.map((seed) => {
+    const rng = seeded(seed + 50); let aim = 0.25, last = 0;
+    const g = run({ rng: seeded(seed) });
+    play(g, (s) => { if (s.score !== last) { last = s.score; aim = 0.25 + (rng() * 2 - 1) * 0.12; } runBot(() => aim)(s); }, { upTo: 60 });
+    return g.score;
+  });
+  assert.ok(median(scores) >= 8, `scores ${scores}`);
+  const still = run({ rng: seeded(1) });
+  assert.ok(play(still, null, { seconds: 20 }) > 1.5, 'time to look before the first cube');
+  assert.equal(still.over, true); assert.equal(still.score, 0); assert.ok(still.reason);
+});
+test('run: pressing just before landing still jumps', () => {
+  const g = run({ rng: seeded(1) });
+  g.press(); g.update(DT);
+  while (!(g.vy > 0 && g.height < 25)) g.update(DT);
+  g.press();
+  for (let i = 0; i < 12; i++) g.update(DT);
+  assert.ok(g.height > 10, `height ${g.height}`);
 });
 
 const catchBot = (s) => {
   const t = s.items.filter((i) => i.kind === 'sprinkle' && i.y < s.cupY).sort((a, b) => b.y - a.y)[0];
-  if (t && Math.abs(t.x - s.x) > 18 && Math.sign(t.x - s.x) !== s.dir) s.press();
+  if (t && Math.abs(t.x - s.x) > 14) s.press(t.x > s.x ? 300 : 60); else s.release();
 };
 test('catch: a player who follows the sprinkles does well', () => {
   const scores = seeds.map((n) => { const g = sprinkle({ rng: seeded(n) }); play(g, catchBot, { seconds: 120 }); return g.score; });
-  assert.ok(median(scores) >= 12, `scores ${scores}`);
+  assert.ok(median(scores) >= 15, `scores ${scores}`);
 });
 test('catch: doing nothing loses in a fair time', () => {
   for (const n of seeds) {
@@ -156,10 +156,15 @@ test('catch: doing nothing loses in a fair time', () => {
     assert.ok(t > 4, `seed ${n} ended after ${t.toFixed(1)}s`);
   }
 });
-test('catch: a tap turns the cup around, and it stays on screen', () => {
+test('catch: hold a side to go that way, let go to stop, and it stays on screen', () => {
   const g = sprinkle({ rng: seeded(4) });
-  const d = g.dir; g.press(); assert.equal(g.dir, -d);
-  for (let i = 0; i < 600; i++) { g.update(DT); assert.ok(g.x >= 40 && g.x <= 320); }
+  const go = (n) => { const x = g.x; for (let i = 0; i < n; i++) g.update(DT); return g.x - x; };
+  assert.equal(go(10), 0, 'still until asked');
+  g.press(300); assert.ok(go(10) > 20);
+  g.release(); assert.equal(go(10), 0);
+  g.press(60); assert.ok(go(10) < -20);
+  go(200); assert.ok(g.x >= 40);
+  g.press(300); go(200); assert.ok(g.x <= 320);
 });
 
 test('order: playing one again does not use up the game that was suggested', () => {

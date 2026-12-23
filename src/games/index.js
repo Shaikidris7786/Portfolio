@@ -4,17 +4,17 @@ import { W, H, palette } from './draw.js';
 import { createOrder } from './order.js';
 import { create as stack } from './stack.js';
 import { create as pour } from './pour.js';
-import { create as clean } from './clean.js';
+import { create as run_ } from './run.js';
 import { create as sprinkle } from './catch.js';
 import { getWorst, addMe, badEnough } from '../play/losers.js';
 import { visit } from '../play/visit.js';
 
 const svg = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg>`;
 const GAMES = {
-  stack: { name: 'Stack the Shake', line: 'Drop scoops. Don’t topple.', hint: 'Tap or press space to drop the scoop.', create: stack, icon: svg('M8 21h16l-2 8H10zM9 20a7 5 0 0 1 14 0M10 14a6 5 0 0 1 12 0M11.500 9a4.500 4.500 0 0 1 9 0') },
-  pour: { name: 'Perfect Pour', line: 'Hold, then let go at the line.', hint: 'Hold to pour, let go at the line.', create: pour, icon: svg('M8 11l2.500 18h11L24 11M7 19h18M16 3v13') },
-  clean: { name: 'Clean the Data', line: 'Blend only the duplicates.', hint: 'Same person as the one before? Tap or press space.', create: clean, icon: svg('M4 6h14v18H4zM14 10h14v18H14zM21 15.500a2.500 2.500 0 1 0 .1 0M17 24q4-5 8 0') },
-  catch: { name: 'Sprinkle Catch', line: 'Turn the cup. Dodge chillies.', hint: 'Tap or press space to turn the cup around.', create: sprinkle, icon: svg('M7 19h18l-3 10H10zM10 4l2 4M20 3l-1 4M15 10l2 4M25 10l-2 3') },
+  stack: { name: 'Stack the Shake', line: 'Drop scoops. Don’t topple.', how: 'A scoop swings above the cup. Drop it when it is over the middle, and build the tallest tower you can.', keys: 'Tap, click or press space to drop.', hint: 'Tap or press space to drop the scoop.', create: stack, icon: svg('M8 21h16l-2 8H10zM9 20a7 5 0 0 1 14 0M10 14a6 5 0 0 1 12 0M11.500 9a4.500 4.500 0 0 1 9 0') },
+  pour: { name: 'Perfect Pour', line: 'Hold, then let go at the line.', how: 'Hold to pour. Let go when the juice reaches the green stripe. Too little or too much ends it.', keys: 'Hold your finger, the mouse or space.', hint: 'Hold to pour, let go at the line.', create: pour, icon: svg('M8 11l2.500 18h11L24 11M7 19h18M16 3v13') },
+  run: { name: 'Cherry Run', line: 'Hop over the ice.', how: 'The cherry rolls by itself. Hop over every ice cube. It gets faster.', keys: 'Tap, click or press space to hop.', hint: 'Tap or press space to hop.', create: run_, icon: svg('M3 27h26M20 27v-8h8v8M10 17a5 5 0 1 0 .1 0M10 17q0-7 6-9') },
+  catch: { name: 'Sprinkle Catch', line: 'Slide the cup. Dodge chillies.', how: 'Catch the sprinkles and dodge the chillies. Three sprinkles on the floor ends it.', keys: 'Hold the left or right side to move, or use the ← → keys. Let go to stop.', hint: 'Hold the left or right side, or the ← → keys.', create: sprinkle, icon: svg('M7 19h18l-3 10H10zM10 4l2 4M20 3l-1 4M15 10l2 4M25 10l-2 3') },
 };
 const order = createOrder(Object.keys(GAMES));
 const SETTLE = 0.8;      // seconds of the ending to watch before the score
@@ -44,6 +44,7 @@ function build() {
     </div>
     <div class="game-stage" hidden>
       <canvas role="img"></canvas>
+      <div class="game-intro" hidden><span class="game-icon"></span><p class="game-how"></p><p class="game-keys"></p><button class="btn game-start" type="button">Start game</button></div>
       <div class="game-over" hidden><p class="game-why"></p><p class="game-total"></p><p class="game-best"></p>
         <button class="game-shame" type="button" hidden>Bad enough for the losers' board. Add me?</button><p class="game-shamed" role="status" hidden></p>
         <button class="btn game-next" type="button"></button>
@@ -59,30 +60,37 @@ function build() {
     if (!b) return;
     if (b.matches('.game-close')) return dialog.close();
     if (b.closest('.game-over') && performance.now() - quietSince < TAP_GUARD) { quietSince = performance.now(); return; }
-    if (b.dataset.game) return start(b.dataset.game === 'any' ? order.next() : b.dataset.game);
-    if (b.matches('.game-next')) start(b.dataset.next);
-    if (b.matches('.game-again')) start(live.game.id);
+    if (b.dataset.game) return intro(b.dataset.game === 'any' ? order.next() : b.dataset.game);
+    if (b.matches('.game-start')) return begin();
+    if (b.matches('.game-next')) return intro(b.dataset.next);
+    if (b.matches('.game-again')) { intro(live.game.id); return begin(); }
     if (b.matches('.game-all')) menu();
     if (b.matches('.game-shame')) shame();
   });
 
   // One control for every game: press, and for pouring, release.
   const canvas = q('canvas');
-  const press = () => live.game?.state.press();
-  const release = () => live.game?.state.release();
-  canvas.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); press(); } });
+  // Where it was pressed matters only to the games that steer.
+  let held = null; // the arrow key being held
+  const press = (x) => { if (playing()) live.game.state.press(x); };
+  const release = () => { held = null; live.game?.state.release(); };
+  const at = (e) => { const r = canvas.getBoundingClientRect(); return ((e.clientX - r.left) / r.width) * W; };
+  canvas.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); press(at(e)); } });
+  canvas.addEventListener('pointermove', (e) => { if (e.buttons & 1 && live.game?.state.steers) press(at(e)); });
   for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, release);
   dialog.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.key !== ' ' || !playing()) return;
+    if (!playing()) return;
+    if (live.game.state.steers && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); held = e.key; press(e.key === 'ArrowLeft' ? 0 : W); return; }
+    if (e.key !== ' ' || live.game.state.steers) return;
     if (e.target.closest('.game-close')) return;
     e.preventDefault();
     if (!e.repeat) press();
   });
-  dialog.addEventListener('keyup', (e) => { if (e.key === ' ') { if (playing() && !e.target.closest('.game-close')) e.preventDefault(); release(); } });
+  dialog.addEventListener('keyup', (e) => { if (e.key === ' ') { if (playing() && !e.target.closest('.game-close')) e.preventDefault(); release(); } else if (e.key === held) release(); });
 }
 
-const playing = () => live.game && q('.game-over').hidden;
+const playing = () => live.game?.started && q('.game-over').hidden;
 
 export async function openGames(opts = {}) {
   options = opts;
@@ -124,28 +132,31 @@ async function shame() {
   q('.game-next').focus({ preventScroll: true });
 }
 
-function start(id) {
+// The game's first picture, with how to play on top. Nothing moves until Start.
+function intro(id) {
   stop();
   order.played(id);
   const def = GAMES[id], state = def.create({ calm: options.calm });
-  live.game = { id, state };
+  live.game = { id, state, started: false };
   q('h2').textContent = def.name;
   q('.game-menu').hidden = q('.game-over').hidden = true;
-  q('.game-stage').hidden = q('.game-hint').hidden = false;
+  q('.game-stage').hidden = q('.game-hint').hidden = q('.game-intro').hidden = false;
+  q('.game-icon').innerHTML = def.icon;
+  q('.game-how').textContent = def.how;
+  q('.game-keys').textContent = def.keys;
+  q('.game-start').focus({ preventScroll: true });
   const canvas = q('canvas');
   canvas.setAttribute('aria-label', `${def.name}. ${def.hint}`);
   canvas.tabIndex = -1;
-  canvas.focus({ preventScroll: true });
   const scale = Math.min(devicePixelRatio || 1, 2) * Math.max(1, canvas.clientWidth / W);
   canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
   const g = canvas.getContext('2d');
-  const began = performance.now();
-  let ms = 0, last = began, ended = 0, shown = '', theme, pal;
+  let began = 0, ms = 0, last = performance.now(), ended = 0, shown = '', theme, pal;
   const frame = (now) => {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.034, Math.max(0, (now - last) / 1000)); last = now;
     if (theme !== document.documentElement.dataset.theme || !pal) { theme = document.documentElement.dataset.theme; pal = palette(); }
-    state.update(dt);
+    if (live.game.started) { began ||= now; state.update(dt); }
     g.setTransform(scale, 0, 0, scale, 0, 0);
     g.clearRect(0, 0, W, H);
     state.draw(g, pal);
@@ -157,6 +168,12 @@ function start(id) {
     if (state.over && (ended += dt) > SETTLE) { cancelAnimationFrame(raf); raf = 0; finish(id, state, ms); }
   };
   raf = requestAnimationFrame(frame);
+}
+
+function begin() {
+  live.game.started = true;
+  q('.game-intro').hidden = true;
+  q('canvas').focus({ preventScroll: true });
 }
 
 function finish(id, state, ms) {
