@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const SHOTS = process.argv[2] || null;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg' };
-const SECTIONS = ['top', 'now', 'work', 'numbers', 'built', 'play', 'how', 'toolkit', 'contact'];
+const SECTIONS = ['top', 'now', 'work', 'numbers', 'toolkit', 'built', 'play', 'how', 'contact'];
 const { devices } = require('playwright');
 
 const server = http.createServer(async (req, res) => {
@@ -99,19 +99,38 @@ await check('sections in order', async () => {
   await ctx.close();
 });
 
-await check('work: four roles, newest open, others open on click', async () => {
-  const { ctx, page } = await open();
-  const jobs = page.locator('details.job');
-  assert.equal(await jobs.count(), 4);
-  assert.ok(await jobs.nth(0).evaluate((d) => d.open), 'newest role open');
-  assert.match(await jobs.nth(0).innerText(), /Whatfix/);
-  for (const i of [1, 2, 3]) {
-    assert.match(await jobs.nth(i).innerText(), /Gainsight/);
-    assert.equal(await jobs.nth(i).evaluate((d) => d.open), false);
+await check('work: two companies; opening Gainsight shows how the role grew', async () => {
+  for (const opts of [{}, PHONE]) {
+    const { ctx, page } = await open(opts);
+    const jobs = page.locator('details.job');
+    assert.equal(await jobs.count(), 2);
+    assert.ok(await jobs.nth(0).evaluate((d) => d.open), 'the current role is open');
+    assert.match(await jobs.nth(0).innerText(), /Whatfix/);
+    const g = jobs.nth(1), row = g.locator('summary');
+    assert.equal(await g.evaluate((d) => d.open), false);
+    assert.match(await row.innerText(), /Aug 2022[\s\S]*Sep 2026[\s\S]*Gainsight[\s\S]*4 years/);
+    assert.match(await row.innerText(), /see how/i); // says there is more inside
+    assert.equal(await g.locator('.grew > li').first().isVisible(), false);
+    await row.click();
+    const steps = await g.locator('.grew > li').allInnerTexts();
+    assert.equal(steps.length, 3);
+    assert.match(steps[0], /Senior/); assert.match(steps[1], /2024[\s\S]*2025/); assert.match(steps[2], /Associate[\s\S]*intern/i);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await ctx.close();
   }
-  await jobs.nth(1).locator('summary').click();
-  assert.ok(await jobs.nth(1).evaluate((d) => d.open), 'second role opens on click');
-  await ctx.close();
+});
+await check('at a glance: the facts a recruiter looks for, straight after the hero', async () => {
+  for (const opts of [{}, PHONE, devices['iPhone SE']]) {
+    const { ctx, page } = await open(opts);
+    const g = page.locator('#now .glance');
+    const text = (await g.innerText()).replace(/\s+/g, ' ');
+    for (const want of [/4 years/, /Saudi Arabia/, /\bUS\b/, /\bUK\b/, /IELTS.*8/, /MBA/, /Hyderabad/]) assert.match(text, want);
+    const r = await g.boundingBox();
+    assert.ok(r.x >= 0 && r.x + r.width <= page.viewportSize().width, 'fits the screen');
+    // Small enough to take in without scrolling.
+    assert.ok(r.height <= page.viewportSize().height * 0.75, `glance is ${r.height}px`);
+    await ctx.close();
+  }
 });
 
 await check('content from the resume is present', async () => {
@@ -330,7 +349,7 @@ await check('no JavaScript: every section readable, roles still open', async () 
   const { ctx, page } = await open({ javaScriptEnabled: false });
   const st = await page.evaluate(() => [...document.querySelectorAll('main > section')].map((s) => [s.id, s.textContent.trim().length, getComputedStyle(s).opacity]));
   for (const [id, len, op] of st) { assert.ok(len > 0, `${id} empty`); assert.equal(op, '1', `${id} opacity ${op}`); }
-  const job = page.locator('details.job').nth(2);
+  const job = page.locator('details.job').nth(1);
   await job.locator('summary').click();
   assert.ok(await job.evaluate((d) => d.open), 'details toggles without JS');
   await ctx.close();

@@ -1,7 +1,7 @@
 // The tour's stops: what to show, what to say, for how long. Sixty seconds in all.
 export const STEPS = [
   { at: '.hero-text h1', seconds: 6, say: "Hi, I'm Shaik. Here's my story in a minute. Sit back, I'll scroll." },
-  { at: '#now .sticky', seconds: 8, say: "Today I'm a Forward Deployed Engineer at Whatfix. I find work customers repeat, and help automate it." },
+  { at: '#now .glance', seconds: 8, say: "Today I'm a Forward Deployed Engineer at Whatfix. I grew up in Saudi Arabia and work with US and UK customers." },
   { at: '#work .jobs', seconds: 7, say: 'Before that: four years at Gainsight, from intern to senior consultant.' },
   { at: '.numbers', seconds: 8, say: 'I looked after 15+ enterprise accounts, worth $3.5M, at 95% gross revenue retention.' },
   { at: '.wipe', seconds: 9, wipe: true, say: 'Messy data is my speciality. My biggest clean-up: 300,000 duplicate contacts.' },
