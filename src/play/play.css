@@ -52,13 +52,18 @@
 
 /* The receipt */
 .receipt { width: min(400px, calc(100vw - 1rem)); }
+.bill { position: relative; }
+.bill a { position: absolute; left: 8%; right: 8%; border-radius: 4px; }
 .receipt .paper { display: grid; place-items: center; margin: 0.4rem 0 1rem; }
 .receipt canvas { display: block; width: auto; max-width: 100%; max-height: calc(100dvh - 13rem); filter: drop-shadow(0 5px 12px rgba(60, 40, 30, 0.22)); }
 
 /* The broken page */
-.dupe { position: absolute; z-index: 6; padding: 0.15rem 0.5rem; border: 1.5px dashed var(--pink); border-radius: 8px; background: var(--paper); color: var(--ink); white-space: nowrap; rotate: var(--turn); cursor: pointer; animation: pop 0.35s var(--ease) both; transition: scale 0.25s, opacity 0.25s; }
+.dupes { position: fixed; inset: 0; z-index: 6; pointer-events: none; }
+.dupe { position: absolute; pointer-events: auto; padding: 0.15rem 0.5rem; border: 1.5px dashed var(--pink); border-radius: 8px; background: var(--paper); color: var(--ink); white-space: nowrap; rotate: var(--turn); cursor: pointer; animation: pop 0.35s var(--ease) both; transition: scale 0.25s, opacity 0.25s; }
 .dupe--name { font: 700 clamp(1.25rem, 3.4vw, 2.6rem)/1.2 var(--serif); }
-.dupe--btn { padding: 0.5rem 1rem; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--ink); color: var(--paper); font: 600 0.92rem var(--sans); }
+.dupe--btn { padding: 0.5rem 1rem; border: 2.5px dashed var(--pink); border-radius: 999px; background: var(--ink); color: var(--paper); font: 600 0.92rem var(--sans); }
+/* The last few glow, so none can pass for the real thing. */
+.is-few .dupe { box-shadow: 0 0 0 5px var(--pink); }
 .dupe--text { padding: 0.45rem 0.7rem; font: 500 1rem var(--sans); }
 .dupe.is-gone { scale: 0; opacity: 0; pointer-events: none; }
 @keyframes pop { from { scale: 0; } }

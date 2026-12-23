@@ -1,8 +1,8 @@
 // The losers' board: the week's worst scores. A player sends only a game, a
 // score and how long it took; the name is made up here, so nobody can write
 // anything rude, and nothing about the person is stored.
-const GAMES = ['stack', 'pour', 'run', 'catch'];
-const ORIGINS = ['https://shaikidris7786.github.io', 'https://shaik-idris.netlify.app'];
+const GAMES = ['recipe', 'pour', 'run', 'catch'];
+const ORIGINS = ['https://shaik-idris.netlify.app'];
 const FIRST = ['Soggy', 'Wobbly', 'Clumsy', 'Sleepy', 'Dizzy', 'Lumpy', 'Tipsy', 'Runny', 'Melted', 'Confused', 'Slippery', 'Hasty', 'Grumpy', 'Butterfingered', 'Lopsided', 'Spilled'];
 const LAST = ['Waffle', 'Straw', 'Cherry', 'Napkin', 'Pudding', 'Sprinkle', 'Biscuit', 'Teaspoon', 'Pancake', 'Crumb', 'Muffin', 'Noodle', 'Mango', 'Coaster', 'Blender', 'Wafer'];
 const KEEP = 20, SHOW = 3;

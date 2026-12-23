@@ -69,7 +69,7 @@ function fakeStore() {
   return { m, list: async () => ({ blobs: [...m.keys()].map((key) => ({ key })) }), set: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } };
 }
 const NOW = new Date('2026-12-22T10:00:00Z');
-const post = (body, origin = 'https://shaikidris7786.github.io') => new Request('https://x/api/losers', { method: 'POST', headers: { origin }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const post = (body, origin = 'https://shaik-idris.netlify.app') => new Request('https://x/api/losers', { method: 'POST', headers: { origin }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 const get = () => new Request('https://x/api/losers');
 
 test('losers: worst score first, then the quickest loss', async () => {
@@ -81,11 +81,11 @@ test('losers: worst score first, then the quickest loss', async () => {
 });
 test('losers: a new week starts empty and old weeks are cleared away', async () => {
   const s = fakeStore();
-  await handle(post({ game: 'stack', score: 0, ms: 900 }), s, NOW);
+  await handle(post({ game: 'recipe', score: 0, ms: 900 }), s, NOW);
   const later = new Date('2026-12-29T10:00:00Z');
   assert.notEqual(weekOf(NOW), weekOf(later));
   assert.deepEqual((await (await handle(get(), s, later)).json()).worst, []);
-  await handle(post({ game: 'stack', score: 1, ms: 900 }), s, later);
+  await handle(post({ game: 'recipe', score: 1, ms: 900 }), s, later);
   assert.equal(s.m.size, 1);
 });
 test('losers: junk is refused and storage cannot be filled up', async () => {
@@ -98,10 +98,10 @@ test('losers: junk is refused and storage cannot be filled up', async () => {
   assert.ok(s.m.size <= 20, `${s.m.size} kept`);
   assert.equal((await handle(new Request('https://x/api/losers', { method: 'DELETE' }), s, NOW)).status, 405);
 });
-test('losers: only his own two sites may post from a browser', async () => {
+test('losers: only his own site may post from a browser', async () => {
   const s = fakeStore();
   const ok = await handle(post({ game: 'pour', score: 0, ms: 900 }), s, NOW);
-  assert.equal(ok.headers.get('access-control-allow-origin'), 'https://shaikidris7786.github.io');
+  assert.equal(ok.headers.get('access-control-allow-origin'), 'https://shaik-idris.netlify.app');
   assert.equal((await handle(post({ game: 'pour', score: 0, ms: 900 }, 'https://evil.example'), s, NOW)).status, 403);
 });
 
