@@ -7,9 +7,18 @@ import { visit } from './visit.js';
 const COPIES = [
   ['name', 'Shaik Idris'], ['btn', 'Resume_final_v2'], ['name', 'IDRIS, SHAIK'], ['text', 'since 09/2026'],
   ['btn', 'Download resume'], ['name', 'Shaik Idris (1)'], ['text', 'since Sept. 2026'], ['name', 'S. Idris'],
-  ['btn', 'Resume_FINAL(3)'], ['name', 'Shaik Idris '], ['text', 'since 26-09'], ['name', 'shaik idris'],
+  ['btn', 'Resume_FINAL(3)'], ['name', 'Shaikh Idriss'], ['text', 'since 26-09'], ['name', 'shaik idris'],
 ];
 const SLOTS = 8;
+// Two things feed the contacts; the second is a job that copies everybody again.
+const SOURCE = `<svg class="source" viewBox="0 0 300 150" role="img" aria-label="Two sources feed the contacts. The duplicate job is unplugged.">
+  <path class="wire" d="M100 34H156V62H200"/><g class="plug"><path class="wire" d="M100 118H142"/><path class="pin" d="M142 108h10v20h-10z M152 113h7 M152 123h7"/></g><path class="wire wire-b" d="M159 118H172V88H200"/>
+  <g class="flow"><circle r="5"><animateMotion dur="0.9s" repeatCount="indefinite" path="M100 34H156V62H200"/></circle></g>
+  <g class="flow flow-b"><circle r="5"><animateMotion dur="0.6s" repeatCount="indefinite" path="M100 118H172V88H200"/></circle><circle r="5"><animateMotion dur="0.6s" begin="-0.3s" repeatCount="indefinite" path="M100 118H172V88H200"/></circle></g>
+  <rect x="4" y="14" width="96" height="40" rx="9"/><text x="52" y="39">CRM</text>
+  <g class="job-b"><rect x="4" y="98" width="96" height="40" rx="9"/><text x="52" y="123">Duplicate job</text></g>
+  <rect x="200" y="48" width="96" height="54" rx="9"/><text x="248" y="80">Contacts</text>
+  <path class="spark" d="M166 96v-10M178 102l7-7M154 102l-7-7"/><g class="tick"><circle cx="290" cy="50" r="13"/><path d="M284 50l4 5 8-9"/></g></svg>`;
 let active = null;
 
 export async function breakPage(returnTo) {
@@ -23,13 +32,18 @@ export async function breakPage(returnTo) {
   // The big moment gets the middle of the screen, not a corner of the bar.
   const card = Object.assign(document.createElement('div'), { className: 'leak', hidden: true });
   card.setAttribute('role', 'group');
-  card.innerHTML = '<h3></h3><p role="status"></p><button class="btn" type="button"></button>';
-  let act;
+  card.innerHTML = '<h3></h3><div class="picture"></div><p role="status"></p><button class="btn" type="button"></button>';
+  let act, busy = false;
+  // Every pause goes through here, so leaving early cancels what was coming.
+  const timers = new Set();
+  const later = (ms, fn) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); };
   card.querySelector('button').addEventListener('click', () => act());
   function show(title, line, label, then) {
     act = then;
     card.querySelector('h3').textContent = title; card.querySelector('p').textContent = line; card.querySelector('button').textContent = label;
-    if (card.hidden) { card.hidden = false; card.querySelector('button').focus({ preventScroll: true }); }
+    card.querySelector('.picture').replaceChildren();
+    card.querySelector('button').hidden = card.hidden = false;
+    card.querySelector('button').focus({ preventScroll: true });
   }
   const q = (s) => bar.querySelector(s);
   const tell = (t) => { q('p').textContent = t; layer.classList.toggle('is-few', m.left <= 3); place(); };
@@ -60,29 +74,60 @@ export async function breakPage(returnTo) {
   }
   layer.addEventListener('click', (e) => {
     const b = e.target.closest('.dupe');
-    if (!b || b.classList.contains('is-gone')) return;
+    if (!b || busy || b.classList.contains('is-gone')) return;
     b.classList.add('is-gone');
     used.delete(Number(b.dataset.slot));
     setTimeout(() => b.remove(), calm() ? 0 : 260);
     const back = m.merge();
     visit.merged++;
-    if (back) { spawn(back); show('They came back!', 'Something keeps making new copies. Merging alone will never end this.', 'Fix the source', fixSource); }
+    if (back) return comeBack(back);
     if (m.done) return finish();
     tell(`${m.left} ${m.left === 1 ? 'duplicate' : 'duplicates'} left`);
     if (card.hidden) layer.querySelector('.dupe:not(.is-gone)')?.focus({ preventScroll: true });
   });
+  // New copies turn up one at a time, with time to notice them, before
+  // anything is said about it.
+  function comeBack(n) {
+    busy = true;
+    const had = m.left - n;
+    tell(`${had} duplicates left`);
+    for (let i = 1; i <= n; i++) later(300 + i * 450, () => {
+      spawn(1); layer.lastChild.classList.add('is-back');
+      tell(i < n ? `${had + i} duplicates… wait, what?` : `${m.left} duplicates again. These are new ones.`);
+    });
+    later(300 + n * 450 + 2200, () => show('Different duplicates turned up', 'You merged some, and new ones took their place. Something is still making them. Let’s fix the source.', 'Fix the source', fixSource));
+  }
+  // Watch the job that makes the copies being unplugged.
   function fixSource() {
     m.fixSource();
-    card.hidden = true;
-    tell(`Found it: two systems, each creating its own Shaik. Fixed. ${m.left} left to merge.`);
-    layer.querySelector('.dupe:not(.is-gone)')?.focus({ preventScroll: true });
+    act = () => {};
+    card.querySelector('h3').textContent = 'Fixing the source…';
+    card.querySelector('p').textContent = 'A second job was copying every contact again.';
+    card.querySelector('button').hidden = true;
+    card.querySelector('.picture').innerHTML = SOURCE;
+    const svg = card.querySelector('.source');
+    later(1500, () => svg.classList.add('is-cut'));
+    later(2700, () => {
+      svg.classList.add('is-done');
+      card.querySelector('h3').textContent = 'Source fixed';
+      card.querySelector('p').textContent = 'The duplicate job is disconnected. No new copies this time.';
+      const b = card.querySelector('button');
+      b.textContent = `Merge the last ${m.left}`; b.hidden = false; b.focus({ preventScroll: true });
+      act = () => {
+        card.hidden = true; busy = false;
+        for (const d of layer.children) d.classList.remove('is-back');
+        tell(`${m.left} duplicates left, and no new ones coming.`);
+        layer.querySelector('.dupe:not(.is-gone)')?.focus({ preventScroll: true });
+      };
+    });
   }
   function finish() {
     bar.remove();
-    show('Clean!', `You merged ${m.merged} by hand. Now imagine 300,000: that was my largest project.`, 'Close', close);
+    show('Clean!', `You merged ${m.merged} by hand. My largest project had 336,000 duplicates in 1.8 million contacts.`, 'Close', close);
   }
   const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) close(); };
   function close() {
+    timers.forEach(clearTimeout);
     layer.remove(); bar.remove(); card.remove();
     removeEventListener('keydown', onKey); removeEventListener('resize', place);
     active = null;
