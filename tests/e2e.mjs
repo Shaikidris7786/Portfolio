@@ -119,6 +119,20 @@ await check('work: two companies; opening Gainsight shows how the role grew', as
     await ctx.close();
   }
 });
+await check('work: what he solved for customers, in view without opening anything', async () => {
+  for (const opts of [{}, PHONE, devices['iPhone SE']]) {
+    const { ctx, page } = await open(opts);
+    const items = page.locator('#work .solved li');
+    const text = (await items.allInnerTexts()).join(' ');
+    assert.equal(await items.count(), 4);
+    for (const want of [/use case/i, /using it|daily work/i, /data/i, /renew/i]) assert.match(text, want);
+    assert.ok(await items.first().isVisible());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.locator('details.job').nth(1).locator('summary').click();
+    assert.match(await page.locator('.grew > li').first().innerText(), /set up for success[\s\S]*use cases/i);
+    await ctx.close();
+  }
+});
 await check('at a glance: the facts a recruiter looks for, straight after the hero', async () => {
   for (const opts of [{}, PHONE, devices['iPhone SE']]) {
     const { ctx, page } = await open(opts);

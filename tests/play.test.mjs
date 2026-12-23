@@ -142,6 +142,12 @@ test('red accounts: given 8, renewed 6, lost 2, told the same way everywhere', (
   for (const text of [tour, page]) assert.match(text, /given 8[^.]*at risk of leaving[\s\S]{0,80}\b6\b[^.]*renew[^.]*lost 2/i);
   assert.doesNotMatch(tour + page, /won back|brought 6 of 8 back|6 of 8 recovered|accounts recovered/i);
 });
+test('tour: customer success is the job, messy data one part of it', () => {
+  const say = STEPS.map((s) => s.say).join(' ');
+  assert.match(say, /set customers up for success[^.]*renew/i);
+  assert.ok(say.search(/success/i) < say.search(/messy data/i));
+  assert.doesNotMatch(say, /data is my speciality/i);
+});
 test('tour: every number it says is already on the page', () => {
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/<[^>]+>/g, '');
   for (const s of STEPS) for (const n of s.say.match(/\$?\d[\d,.]*\d[+%MK]?|\b\d\b/g) ?? []) assert.ok(page.includes(n), `${n} is not on the page`);

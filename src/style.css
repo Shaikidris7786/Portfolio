@@ -210,6 +210,12 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 .job li b { color: var(--ink); }
 .see { color: var(--cocoa); font-weight: 600; text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: 2px; text-underline-offset: 3px; white-space: nowrap; }
 .job[open] .see { display: none; }
+/* The problems customers brought, and what he did about each. */
+.solved-title { margin: 1.2rem 0 0.6rem; }
+.solved { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem 1.4rem; }
+.solved li { padding-left: 0.8rem; border-left: 3px solid var(--mint); color: var(--ink-2); font-size: 0.93rem; line-height: 1.45; }
+.solved b { display: block; color: var(--ink); }
+@media (max-width: 860px) { .solved { grid-template-columns: 1fr; } }
 /* Roles at one company, newest first, joined by a line. */
 .grew { margin: 0 0 1.2rem 10.7rem; padding: 0; list-style: none; }
 .grew > li { position: relative; margin: 0; padding: 0 0 1rem 1.6rem; border-left: 2px solid var(--pink); }
