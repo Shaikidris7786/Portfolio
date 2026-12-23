@@ -5,7 +5,7 @@ const SIZES = [2, 3, 3, 4, 4, 5, 5, 6, 6, 7], PATIENCE = 4.5; // seconds to thin
 const NAMES = ['Cherry', 'Mint', 'Cocoa', 'Banana'];
 const COLOURS = ['#d8435e', '#9fd8c2', '#8f5f47', '#f2c14e'];
 const TOP = 366, CELL = W / 4;
-const FACTS = ['300,000 duplicate contacts fixed. That was me.', '15+ enterprise accounts, looked after at once.', '6 of 8 at-risk accounts, won back.', '200K task records, recovered by one script.'];
+const FACTS = ['336,000 duplicates in 1.8 million contacts. My biggest clean-up.', '15+ enterprise accounts, looked after at once.', 'Given 8 accounts at risk. 6 renewed.', '200K task records, recovered by one script.'];
 
 function ingredient(g, pal, i, x, y, k = 1) {
   g.save(); g.translate(x, y); g.scale(k, k);

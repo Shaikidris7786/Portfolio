@@ -1,5 +1,5 @@
 // Page behaviour for Shaik's site. Small on purpose: the page works without it.
-import { hyderabad, drinkAt } from './play/clock.js';
+import { indiaTime, drinkAt } from './play/clock.js';
 import { visit } from './play/visit.js';
 
 window.__portfolio = window.__portfolio || {};
@@ -116,8 +116,8 @@ function hasWebGL() {
 }
 // A tap or Enter shakes it, then opens the games. Their code downloads on the
 // first sign of interest; if it can't, the milkshake simply shakes.
-// The drink follows the time of day in Hyderabad.
-const drinkNow = () => drinkAt(hyderabad().h);
+// The drink follows the time of day in India.
+const drinkNow = () => drinkAt(indiaTime().h);
 function pourDrink() {
   if (slot) slot.dataset.drink = drinkNow();
   window.__portfolio.shake?.setDrink(drinkNow());

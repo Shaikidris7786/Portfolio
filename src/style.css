@@ -210,6 +210,12 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 .job li b { color: var(--ink); }
 .see { color: var(--cocoa); font-weight: 600; text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: 2px; text-underline-offset: 3px; white-space: nowrap; }
 .job[open] .see { display: none; }
+/* The problems customers brought, and what he did about each. */
+.solved-title { margin: 1.2rem 0 0.6rem; }
+.solved { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem 1.4rem; }
+.solved li { padding-left: 0.8rem; border-left: 3px solid var(--mint); color: var(--ink-2); font-size: 0.93rem; line-height: 1.45; }
+.solved b { display: block; color: var(--ink); }
+@media (max-width: 860px) { .solved { grid-template-columns: 1fr; } }
 /* Roles at one company, newest first, joined by a line. */
 .grew { margin: 0 0 1.2rem 10.7rem; padding: 0; list-style: none; }
 .grew > li { position: relative; margin: 0; padding: 0 0 1rem 1.6rem; border-left: 2px solid var(--pink); }
@@ -253,7 +259,9 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 }
 .wipe-fig figcaption { margin-bottom: 0.6rem; color: var(--ink-2); font-size: 0.95rem; }
 .wipe-fig figcaption b { color: var(--ink); }
-.wipe { --at: 60%; position: relative; overflow: hidden; border: 1.5px solid var(--ink); border-radius: 12px; box-shadow: 4px 4px 0 var(--line); cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.wipe { --at: 60%; position: relative; border: 1.5px solid var(--ink); border-radius: 12px; box-shadow: 4px 4px 0 var(--line); cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+/* Only the rows are cut to the box: the handle sits on top and may hang over its edge. */
+.wipe-box { position: absolute; inset: 0; overflow: hidden; border-radius: 10px; }
 .wipe-side { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; display: grid; grid-template-rows: repeat(6, 1fr); }
 .wipe-side li { display: grid; grid-template-columns: 1fr 1.45fr 0.95fr; align-items: center; gap: 0.6rem; padding: 0 1rem; border-top: 1px solid var(--line); min-height: 0; }
 .wipe-side li:first-child { border-top: 0; }
@@ -267,11 +275,12 @@ main > section { max-width: var(--wrap); margin: 0 auto; padding: 3.2rem 1.25rem
 .wipe-before li:nth-child(even) { background: color-mix(in srgb, var(--pink-2) 45%, transparent); }
 .wipe-before b { font-weight: 400; }
 .wipe input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
-.wipe-handle { position: absolute; top: 0; bottom: 0; left: var(--at); width: 3px; translate: -50% 0; background: var(--ink); pointer-events: none; }
-.wipe-handle svg { position: absolute; top: 50%; left: 50%; width: 2.6rem; height: 2.6rem; padding: 0.5rem; translate: -50% -50%; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--pink-2); fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.wipe-handle { position: absolute; top: 0; bottom: 0; left: var(--at); width: 3px; translate: -50% 0; background: var(--ink); pointer-events: none; z-index: 2; }
+.wipe-handle svg { position: absolute; top: 50%; left: 50%; width: 2.4rem; height: 2.4rem; padding: 0.45rem; translate: -50% -50%; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--pink-2); fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .wipe:has(input:focus-visible) { outline: 2.5px solid var(--pink); outline-offset: 3px; }
 @media (max-width: 860px) {
   .wipe { height: 330px; }
+  .wipe-handle svg { width: 2rem; height: 2rem; padding: 0.35rem; }
   .wipe-side li { grid-template-columns: 1fr auto; gap: 0 0.6rem; align-content: center; padding: 0 0.8rem; }
   .wipe-side span { grid-row: 2; grid-column: 1 / -1; font-size: 0.8rem; }
   .wipe-side em { font-size: 0.78rem; }

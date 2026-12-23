@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { create as recipe } from '../src/games/recipe.js';
 import { create as pour } from '../src/games/pour.js';
 import { create as run } from '../src/games/run.js';
-import { create as sprinkle } from '../src/games/catch.js';
+import { create as odd } from '../src/games/odd.js';
 import { createOrder } from '../src/games/order.js';
 
 // Small seeded random, so every run is the same.
@@ -124,45 +124,57 @@ test('run: pressing just before landing still jumps', () => {
   assert.ok(g.height > 10, `height ${g.height}`);
 });
 
-// A person: a beat behind, never quite on the spot, steers round chillies they notice.
-const catcher = (seed) => {
-  const r = seeded(seed + 9); let wait = 0, aim = 180, miss = 0, on = null;
-  return (s) => {
-    if ((wait -= DT) <= 0) {
-      wait = 0.2 + r() * 0.12;
-      const t = s.items.filter((i) => i.kind === 'sprinkle' && i.y < s.cupY).sort((a, b) => b.y - a.y)[0];
-      if (t && t !== on) { on = t; miss = (r() * 2 - 1) * 30; }
-      if (t) aim = t.x + miss;
-      const c = s.items.find((i) => i.kind === 'chilli' && i.y > 250 && i.y < s.cupY && Math.abs(i.x - aim) < 44);
-      if (c && r() < 0.8) aim = c.x + (aim > c.x ? 50 : -50);
-    }
-    if (Math.abs(aim - s.x) > 14) s.press(aim > s.x ? 300 : 60); else s.release();
+const at = (g, i) => { const c = g.cell(i); return [c.x + c.size / 2, c.y + c.size / 2]; };
+// A person: takes longer the more shakes there are and the subtler the difference.
+const LOOK = { flavour: 0.012, cherry: 0.03, straw: 0.05, cream: 0.065, dot: 0.08 };
+const looker = (seed, pace = 1) => {
+  const r = seeded(seed + 77); let round = -1, found = 0, t = 0;
+  return (g) => {
+    if (g.phase !== 'look') return;
+    if (g.round !== round) { round = g.round; t = 0; found = pace * (0.5 + g.n * LOOK[g.kind] * (0.3 + 1.4 * r()) * (g.mixed ? 1.25 : 1)); }
+    if ((t += DT) >= found) g.press(...at(g, g.odd));
   };
 };
-test('catch: easy to begin with, and most people are out around 25 to 30', () => {
-  const r = seeds.map((n) => { const g = sprinkle({ rng: seeded(n) }); const t = play(g, catcher(n), { seconds: 200 }); return { score: g.score, t }; });
+test('odd one out: easy to begin with, and most people are out around 25 to 30', () => {
+  const r = seeds.map((n) => { const g = odd({ rng: seeded(n) }); const t = play(g, looker(n), { seconds: 200 }); return { score: g.score, t }; });
   const scores = r.map((x) => x.score);
-  assert.ok(median(scores) >= 18 && median(scores) <= 34, `scores ${scores}`);
-  assert.ok(scores.filter((n) => n < 6).length <= 3, `too hard too soon: ${scores}`);
+  assert.ok(median(scores) >= 20 && median(scores) <= 34, `scores ${scores}`);
+  assert.ok(scores.every((n) => n >= 8), `too hard too soon: ${scores}`);
   assert.ok(median(r.map((x) => x.t)) < 60, 'over within a minute');
 });
-test('catch: doing nothing loses in a fair time', () => {
+test('odd one out: exactly one is different, and flavours never give a false answer', () => {
   for (const n of seeds) {
-    const g = sprinkle({ rng: seeded(n) });
-    const t = play(g, null, { seconds: 90 });
-    assert.equal(g.over, true, `seed ${n} never ended`);
-    assert.ok(t > 4, `seed ${n} ended after ${t.toFixed(1)}s`);
+    const g = odd({ rng: seeded(n) }); let round = -1;
+    play(g, (s) => {
+      if (s.phase !== 'look') return;
+      if (s.round !== round) {
+        round = s.round;
+        const look = (i) => JSON.stringify({ ...i, fill: s.mixed ? 0 : i.fill });
+        const same = s.items.filter((i) => look(i) === look(s.items[(s.odd + 1) % s.n]));
+        assert.equal(same.length, s.n - 1, `round ${round} (${s.kind})`);
+        if (s.mixed) for (const f of new Set(s.items.map((i) => i.fill))) assert.ok(s.items.filter((i) => i.fill === f).length >= 2, 'a flavour on its own would look like the odd one');
+      }
+      s.press(...at(s, s.odd));
+    }, { upTo: 40 });
+    assert.equal(g.score, 40);
   }
 });
-test('catch: hold a side to go that way, let go to stop, and it stays on screen', () => {
-  const g = sprinkle({ rng: seeded(4) });
-  const go = (n) => { const x = g.x; for (let i = 0; i < n; i++) g.update(DT); return g.x - x; };
-  assert.equal(go(10), 0, 'still until asked');
-  g.press(300); assert.ok(go(10) > 20);
-  g.release(); assert.equal(go(10), 0);
-  g.press(60); assert.ok(go(10) < -20);
-  go(200); assert.ok(g.x >= 40);
-  g.press(300); go(200); assert.ok(g.x <= 320);
+test('odd one out: the wrong shake or running out of time ends it, and it says which one it was', () => {
+  const a = odd({ rng: seeded(1) }); a.update(DT); a.press(...at(a, (a.odd + 1) % a.n));
+  const b = odd({ rng: seeded(1) }); const t = play(b, null, { seconds: 30 });
+  assert.ok(a.over && b.over); assert.notEqual(a.reason, b.reason); assert.equal(a.score, 0);
+  assert.ok(t > 4, 'time to look on the first one');
+  assert.match(a.reason, /flavour|cherry/);
+});
+test('odd one out: a tap between shakes does nothing; keys can play it too', () => {
+  const g = odd({ rng: seeded(3) }); g.update(DT);
+  g.press(180, 5); assert.equal(g.over, false);
+  assert.equal(g.key('x'), false);
+  const side = Math.sqrt(g.n);
+  for (let k = 0; k < side; k++) { g.key('ArrowLeft'); g.key('ArrowUp'); }
+  for (let k = 0; k < g.odd % side; k++) g.key('ArrowRight');
+  for (let k = 0; k < Math.floor(g.odd / side); k++) g.key('ArrowDown');
+  assert.equal(g.key('Enter'), true); assert.equal(g.score, 1);
 });
 
 test('order: playing one again does not use up the game that was suggested', () => {

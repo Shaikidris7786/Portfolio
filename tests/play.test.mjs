@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hyderabad, drinkAt, clockLine } from '../src/play/clock.js';
+import { indiaTime, drinkAt, clockLine } from '../src/play/clock.js';
 import { sortMess, messageFor } from '../src/play/mess-plan.js';
 import { ROUNDS, createCall } from '../src/play/call.js';
 import { receiptRows } from '../src/play/receipt-rows.js';
@@ -8,14 +8,14 @@ import { createMend } from '../src/play/mend.js';
 import { badEnough } from '../src/play/losers.js';
 import { handle, weekOf } from '../netlify/losers-core.mjs';
 
-test('clock: Hyderabad time from any moment, midnight included', () => {
-  assert.deepEqual(hyderabad(new Date('2026-12-22T10:00:00Z')), { h: 15, text: '3:30 pm' });
-  assert.deepEqual(hyderabad(new Date('2026-12-22T18:35:00Z')), { h: 0, text: '12:05 am' });
+test('clock: Indian time from any moment, midnight included', () => {
+  assert.deepEqual(indiaTime(new Date('2026-12-22T10:00:00Z')), { h: 15, text: '3:30 pm' });
+  assert.deepEqual(indiaTime(new Date('2026-12-22T18:35:00Z')), { h: 0, text: '12:05 am' });
 });
 test('clock: coffee in the morning, a shake by day, chocolate late', () => {
   assert.deepEqual([4, 5, 10, 11, 21, 22, 0].map(drinkAt), ['chocolate', 'coffee', 'coffee', 'shake', 'shake', 'chocolate', 'chocolate']);
-  assert.match(clockLine(new Date('2026-12-22T20:30:00Z')), /2:00 am in Hyderabad.*breakfast/);
-  for (let h = 0; h < 24; h++) assert.match(clockLine(new Date(Date.UTC(2026, 0, 1, h))), /^It's \d+:\d\d [ap]m in Hyderabad\. .+\.$/);
+  assert.match(clockLine(new Date('2026-12-22T20:30:00Z')), /2:00 am in Bangalore.*breakfast/);
+  for (let h = 0; h < 24; h++) assert.match(clockLine(new Date(Date.UTC(2026, 0, 1, h))), /^It's \d+:\d\d [ap]m in Bangalore\. .+\.$/);
 });
 
 test('mess: reads what kind of mess it is', () => {
@@ -94,7 +94,7 @@ test('losers: junk is refused and storage cannot be filled up', async () => {
     assert.equal((await handle(post(bad), s, NOW)).status, 400, JSON.stringify(bad).slice(0, 60));
   }
   assert.equal(s.m.size, 0);
-  for (let i = 0; i < 60; i++) await handle(post({ game: 'catch', score: i, ms: 1000 + i }), s, NOW);
+  for (let i = 0; i < 60; i++) await handle(post({ game: 'odd', score: i, ms: 1000 + i }), s, NOW);
   assert.ok(s.m.size <= 20, `${s.m.size} kept`);
   assert.equal((await handle(new Request('https://x/api/losers', { method: 'DELETE' }), s, NOW)).status, 405);
 });
@@ -135,6 +135,23 @@ import { readFileSync } from 'node:fs';
 test('tour: it is sixty seconds, with time to read every line', () => {
   assert.equal(STEPS.reduce((n, s) => n + s.seconds, 0), 60);
   for (const s of STEPS) assert.ok(s.say.split(/\s+/).length / s.seconds <= 3, `too fast: ${s.say}`);
+});
+test('red accounts: given 8, renewed 6, lost 2, told the same way everywhere', () => {
+  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/<[^>]+>/g, '');
+  const tour = STEPS.map((s) => s.say).join(' ');
+  for (const text of [tour, page]) assert.match(text, /given 8[^.]*at risk of leaving[\s\S]{0,80}\b6\b[^.]*renew[^.]*lost 2/i);
+  assert.doesNotMatch(tour + page, /won back|brought 6 of 8 back|6 of 8 recovered|accounts recovered/i);
+});
+test('largest project: 336,000 duplicates in 1.8 million contacts, the same everywhere', () => {
+  const all = ['../index.html', '../src/play/tour-plan.js', '../src/play/breaker.js', '../src/games/recipe.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+  assert.doesNotMatch(all, /300,000|300K/);
+  assert.match(STEPS.map((s) => s.say).join(' '), /336,000 duplicates in 1\.8 million contacts/);
+});
+test('tour: customer success is the job, messy data one part of it', () => {
+  const say = STEPS.map((s) => s.say).join(' ');
+  assert.match(say, /set customers up for success[^.]*renew/i);
+  assert.ok(say.search(/success/i) < say.search(/messy data/i));
+  assert.doesNotMatch(say, /data is my speciality/i);
 });
 test('tour: every number it says is already on the page', () => {
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/<[^>]+>/g, '');

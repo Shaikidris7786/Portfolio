@@ -34,7 +34,7 @@ const URL_ = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch();
 let failures = 0;
 
-// The milkshake follows the time in Hyderabad, so tests pick theirs: 3:30 pm
+// The milkshake follows the time in India, so tests pick theirs: 3:30 pm
 // there unless a check sets `now`. The clock keeps running from that moment.
 const AFTERNOON = '2026-12-22T10:00:00Z', MORNING = '2026-12-22T03:00:00Z', MIDNIGHT = '2026-12-22T19:00:00Z';
 const setClock = (iso) => {
@@ -119,12 +119,26 @@ await check('work: two companies; opening Gainsight shows how the role grew', as
     await ctx.close();
   }
 });
+await check('work: what he solved for customers, in view without opening anything', async () => {
+  for (const opts of [{}, PHONE, devices['iPhone SE']]) {
+    const { ctx, page } = await open(opts);
+    const items = page.locator('#work .solved li');
+    const text = (await items.allInnerTexts()).join(' ');
+    assert.equal(await items.count(), 4);
+    for (const want of [/use case/i, /using it|daily work/i, /data/i, /renew/i]) assert.match(text, want);
+    assert.ok(await items.first().isVisible());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.locator('details.job').nth(1).locator('summary').click();
+    assert.match(await page.locator('.grew > li').first().innerText(), /set up for success[\s\S]*use cases/i);
+    await ctx.close();
+  }
+});
 await check('at a glance: the facts a recruiter looks for, straight after the hero', async () => {
   for (const opts of [{}, PHONE, devices['iPhone SE']]) {
     const { ctx, page } = await open(opts);
     const g = page.locator('#now .glance');
     const text = (await g.innerText()).replace(/\s+/g, ' ');
-    for (const want of [/4 years/, /Raised in Saudi Arabia for 14 years/, /\bUS\b/, /\bUK\b/, /English \(IELTS band 8\), Hindi, Urdu, Telugu/, /Arabic script/, /MBA/, /Hyderabad/]) assert.match(text, want);
+    for (const want of [/4 years/, /Raised in Saudi Arabia for 14 years/, /\bUS\b/, /\bUK\b/, /English \(IELTS band 8\), Hindi, Urdu, Telugu/, /Arabic script/, /MBA/, /Bangalore \/ Hyderabad/]) assert.match(text, want);
     const r = await g.boundingBox();
     assert.ok(r.x >= 0 && r.x + r.width <= page.viewportSize().width, 'fits the screen');
     // Small enough to take in without scrolling.
@@ -136,7 +150,7 @@ await check('at a glance: the facts a recruiter looks for, straight after the he
 await check('content from the resume is present', async () => {
   const { ctx, page } = await open();
   const text = await page.evaluate(() => document.body.textContent);
-  for (const want of [/15\+/, /\$3\.5M/, /95%/, /6 of 8/, /200K/, /1\.42M/, /20M\+/, /300K\+/, /100\+/, /Administrator.*Level 3/, /Customer Success Leader Certified Professional/, /MBA/, /B\.Tech/, /CSSC Star/, /mentor/i]) {
+  for (const want of [/15\+/, /\$3\.5M/, /95%/, /6 of 8/, /200K/, /1\.42M/, /20M\+/, /336K/, /1\.8M/, /100\+/, /Administrator.*Level 3/, /Customer Success Leader Certified Professional/, /MBA/, /B\.Tech/, /CSSC Star/, /mentor/i]) {
     assert.match(text, want);
   }
   await ctx.close();
@@ -592,7 +606,7 @@ await check('projects: led by People Unification, framed as work inside the $3.5
   assert.doesNotMatch(text, /by hand|small tools/i);
   const titles = await page.locator('.card-built h3').allInnerTexts();
   assert.match(titles[0], /People Unification/);
-  assert.match(await page.locator('.card-built').first().innerText(), /300,000 duplicate contacts/);
+  assert.match(await page.locator('.card-built').first().innerText(), /336,000 duplicates[\s\S]*1\.8 million contacts/);
   for (const want of [/Red account/i, /orchestration/i, /use cases/i, /Bulk API/, /Contact data/, /training data/, /briefing/]) {
     assert.ok(titles.some((t) => want.test(t)), `no project card for ${want}`);
   }
@@ -752,7 +766,7 @@ for (const [label, opts] of [['desktop', {}], ['iPhone 13', PHONE]]) {
     assert.ok(got.length > 0);
     const names = await page.locator('.game-pick').allInnerTexts();
     assert.equal(names.length, 5);
-    for (const want of [/Secret Recipe/, /Perfect Pour/, /Cherry Run/, /Sprinkle Catch/, /Surprise me/]) assert.ok(names.some((n) => want.test(n)), `${want}`);
+    for (const want of [/Secret Recipe/, /Perfect Pour/, /Cherry Run/, /Odd One Out/, /Surprise me/]) assert.ok(names.some((n) => want.test(n)), `${want}`);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
@@ -786,7 +800,7 @@ await check('games: lose one, see the score, and the next is always a different 
     await go(page);
     seen.push(await gameId(page));
   }
-  assert.deepEqual([...seen].sort(), ['catch', 'pour', 'recipe', 'run']);
+  assert.deepEqual([...seen].sort(), ['odd', 'pour', 'recipe', 'run']);
   await lose(page);
   await page.getByRole('button', { name: /Play again/ }).waitFor();
   await page.waitForTimeout(500);
@@ -798,7 +812,7 @@ await check('games: lose one, see the score, and the next is always a different 
 
 await check('games: every game explains itself and waits for Start', async () => {
   const { ctx, page, errors } = await open(PHONE);
-  for (const name of [/Secret Recipe/, /Perfect Pour/, /Cherry Run/, /Sprinkle Catch/]) {
+  for (const name of [/Secret Recipe/, /Perfect Pour/, /Cherry Run/, /Odd One Out/]) {
     await openGames(page);
     await page.getByRole('button', { name }).tap();
     const box = page.locator('.game-intro');
@@ -809,36 +823,34 @@ await check('games: every game explains itself and waits for Start', async () =>
     assert.equal(await look(), before, `${name} started by itself`);
     await box.getByRole('button', { name: 'Start game' }).tap();
     assert.equal(await box.isVisible(), false);
-    if (!/Pour|Catch/.test(name)) { let moved = false; for (let i = 0; i < 20 && !moved; i++) { await page.waitForTimeout(100); moved = await look() !== before; } assert.ok(moved, `${name} runs`); }
+    if (!/Pour/.test(name)) { let moved = false; for (let i = 0; i < 20 && !moved; i++) { await page.waitForTimeout(100); moved = await look() !== before; } assert.ok(moved, `${name} runs`); }
     await page.locator('.game-close').tap();
   }
   assert.deepEqual(errors, []);
   await ctx.close();
 });
-await check('sprinkle catch: hold a side or an arrow key to move, let go to stop', async () => {
-  for (const [opts, act] of [[{}, 'mouse'], [{}, 'keys'], [PHONE, 'touch']]) {
+await check('odd one out: a tap, a click or the keyboard finds it', async () => {
+  for (const [opts, act] of [[{}, 'click'], [{}, 'keys'], [PHONE, 'tap']]) {
     const { ctx, page, errors } = await open(opts);
     await openGames(page);
-    await page.getByRole('button', { name: /Sprinkle Catch/ }).click(); await go(page);
-    const x = () => page.evaluate(() => window.__portfolio.game.state.x);
-    const b = await page.locator('.game-stage canvas').boundingBox();
-    const cdp = act === 'touch' ? await ctx.newCDPSession(page) : null;
-    for (const side of [1, -1]) {
-      const px = b.x + b.width * (side > 0 ? 0.8 : 0.2), py = b.y + b.height / 2, was = await x();
-      if (act === 'mouse') { await page.mouse.move(px, py); await page.mouse.down(); }
-      if (act === 'keys') await page.keyboard.down(side > 0 ? 'ArrowRight' : 'ArrowLeft');
-      if (act === 'touch') await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: px, y: py }] });
-      await page.waitForTimeout(200);
-      if (act === 'mouse') await page.mouse.up();
-      if (act === 'keys') await page.keyboard.up(side > 0 ? 'ArrowRight' : 'ArrowLeft');
-      if (act === 'touch') await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await page.waitForTimeout(60);
-      const now = await x();
-      assert.ok((now - was) * side > 10, `${act} ${side}: ${was} to ${now}`);
-      await page.waitForTimeout(150);
-      assert.equal(await x(), now, `${act}: stops`);
+    await page.getByRole('button', { name: /Odd One Out/ }).click(); await go(page);
+    for (let k = 1; k <= 6; k++) {
+      await page.waitForFunction(() => window.__portfolio.game.state.phase === 'look');
+      const spot = await page.evaluate(() => { const s = window.__portfolio.game.state, c = s.cell(s.odd), side = Math.sqrt(s.n); return { x: (c.x + c.size / 2) / 360, y: (c.y + c.size / 2) / 480, side, col: s.odd % side, row: Math.floor(s.odd / side) }; });
+      const b = await page.locator('.game-stage canvas').boundingBox(), px = b.x + b.width * spot.x, py = b.y + b.height * spot.y;
+      if (act === 'click') await page.mouse.click(px, py);
+      if (act === 'tap') await page.touchscreen.tap(px, py);
+      if (act === 'keys') {
+        for (let i = 0; i < spot.side; i++) { await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowUp'); }
+        for (let i = 0; i < spot.col; i++) await page.keyboard.press('ArrowRight');
+        for (let i = 0; i < spot.row; i++) await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+      }
+      assert.equal(await page.evaluate(() => window.__portfolio.game.state.score), k, `${act} ${k}`);
     }
-    assert.equal(await page.evaluate(() => scrollY), 0, 'page scrolled');
+    // The close button still answers to Enter while a game is on.
+    await page.locator('.game-close').focus(); await page.keyboard.press('Enter');
+    assert.equal(await page.locator('dialog.games[open]').count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   }
@@ -1086,14 +1098,83 @@ await check('broken page: duplicates come back until the source is fixed, then i
     assert.ok(near < 0.25 && top && tall >= 44, `${near} ${top} ${tall}`);
     await fix.click();
     assert.equal(await fix.isVisible(), false);
+    // The three usual causes are checked, one is found, and you see it fixed.
+    assert.equal(await card.locator('.causes li').count(), 3);
+    await card.locator('.causes li.is-found').waitFor();
+    assert.equal(await card.locator('.causes li.is-found').count(), 1);
+    await card.locator('svg.source').waitFor();
+    await card.locator('svg.source.is-cut').waitFor();
+    await card.locator('h3', { hasText: 'Source fixed' }).waitFor();
+    assert.match(await card.innerText(), /any of the three/);
+    const fits = await card.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    assert.ok(fits, 'the whole card is on the screen');
+    await card.getByRole('button', { name: /Merge the last 6/ }).click();
+    assert.equal(await card.isVisible(), false);
     for (let i = 0; i < 30 && await page.locator('.dupe:not(.is-gone)').count(); i++) await mergeOne();
-    assert.match(await card.innerText(), /300,000/);
+    assert.match(await card.innerText(), /336,000[\s\S]*1\.8 million/);
     await card.getByRole('button', { name: 'Close' }).click();
     assert.equal(await page.locator('.dupe, .mend').count(), 0);
     assert.equal(await page.locator('.leak').count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   }
+});
+await check('broken page: new copies are seen before anything is said about them', async () => {
+  for (const opts of [{}, PHONE, { reducedMotion: 'reduce' }]) {
+    const { ctx, page } = await open(opts);
+    await toy(page, 'Break this page');
+    await page.locator('.dupe').first().waitFor();
+    const texts = () => page.locator('.dupe:not(.is-gone)').allInnerTexts();
+    const before = await texts();
+    for (let i = 0; i < 5; i++) await page.evaluate(() => [...document.querySelectorAll('.dupe:not(.is-gone)')].at(-1).click());
+    assert.equal((await texts()).length, 3, 'nearly there');
+    const counts = new Set(); let full = 0, told = 0;
+    const t0 = Date.now();
+    while (!told && Date.now() - t0 < 9000) {
+      const r = await page.evaluate(() => ({ n: document.querySelectorAll('.dupe:not(.is-gone)').length, card: !document.querySelector('.leak').hidden }));
+      counts.add(r.n); if (r.n === 6 && !full) full = Date.now(); if (r.card) told = Date.now();
+      await page.waitForTimeout(40);
+    }
+    assert.deepEqual([...counts], [3, 4, 5, 6], 'they turn up one by one');
+    assert.ok(told - full >= 1500 && told - full < 4000, `seen for ${told - full} ms before the card`);
+    const now = await texts();
+    assert.equal(now.filter((t) => !before.includes(t)).length, 3, 'different ones, not the same again');
+    assert.match(await page.locator('.leak').innerText(), /different/i);
+    // Leaving in the middle of it all leaves nothing behind.
+    await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    assert.equal(await page.locator('.dupe, .mend, .leak').count(), 0);
+    await ctx.close();
+  }
+});
+await check('broken page: three goes find three different causes, each with its own picture', async () => {
+  const { ctx, page, errors } = await open(devices['iPhone SE']);
+  const seen = new Set(), pictures = new Set();
+  for (let n = 0; n < 3; n++) {
+    await page.evaluate(() => document.querySelector('[data-toy=break]').click());
+    await page.locator('.dupe').first().waitFor();
+    for (let i = 0; i < 5; i++) await page.evaluate(() => [...document.querySelectorAll('.dupe:not(.is-gone)')].at(-1).click());
+    const card = page.locator('.leak');
+    await card.getByRole('button', { name: 'Fix the source' }).click();
+    const list = await card.locator('.causes').innerText();
+    for (const want of [/set up wrong/, /Two jobs/, /already duplicated/]) assert.match(list, want);
+    await card.locator('.is-found').waitFor(); seen.add(await card.locator('.is-found').innerText());
+    await card.locator('svg.source.is-done').waitFor(); pictures.add(await card.locator('svg.source').getAttribute('aria-label'));
+    const fits = await card.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    assert.ok(fits, 'fits a small phone');
+    await page.keyboard.press('Escape');
+  }
+  assert.equal(seen.size, 3); assert.equal(pictures.size, 3);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+await check('broken page: leaving while new copies are arriving leaves nothing behind', async () => {
+  const { ctx, page, errors } = await open();
+  await toy(page, 'Break this page');
+  await page.locator('.dupe').first().waitFor();
+  for (let i = 0; i < 5; i++) await page.evaluate(() => [...document.querySelectorAll('.dupe:not(.is-gone)')].at(-1).click());
+  await page.waitForTimeout(700); await page.keyboard.press('Escape'); await page.waitForTimeout(4500);
+  assert.equal(await page.locator('.dupe, .mend, .leak').count(), 0); assert.deepEqual(errors, []);
+  await ctx.close();
 });
 await check('broken page: every copy can be pressed all the way to the last one, whatever you do to the page', async () => {
   const cases = [[{}], [{ viewport: { width: 1366, height: 600 } }], [PHONE], [devices['iPhone SE']], [devices['iPhone 13 landscape']], [{}, 'scroll'], [PHONE, 'scroll'], [PHONE, 'turn']];
@@ -1104,11 +1185,13 @@ await check('broken page: every copy can be pressed all the way to the last one,
     if (act === 'scroll') { await page.waitForTimeout(700); await page.mouse.wheel(0, 500).catch(() => {}); await page.evaluate(() => scrollTo({ top: 500, behavior: 'instant' })); }
     if (act === 'turn') await page.setViewportSize({ width: 740, height: 340 });
     let done = false;
-    for (let k = 0; k < 40 && !done; k++) {
+    for (let k = 0; k < 110 && !done; k++) {
       await page.waitForTimeout(320);
       const r = await page.evaluate(() => {
         const big = document.querySelector('.leak:not([hidden]) button');
         if (big) { if (big.textContent === 'Close') return 'done'; big.click(); return 'fixed'; }
+        if (document.querySelector('.leak:not([hidden])')) return 'ok'; // the fix is playing
+        if ([...document.querySelectorAll('.dupe.is-back')].some((d) => d.getAnimations().length)) return 'ok'; // still arriving
         const all = [...document.querySelectorAll('.dupe:not(.is-gone)')], said = Number(document.querySelector('.mend p').textContent.match(/\d+/)[0]);
         const free = all.filter((d) => { const q = d.getBoundingClientRect(); let seen = 0; for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.25, 0.5, 0.75]) if (document.elementFromPoint(q.left + q.width * fx, q.top + q.height * fy) === d) seen++; return seen >= 4; });
         if (free.length !== all.length || said !== all.length) return `says ${said}, on the page ${all.length}, can be pressed ${free.length}`;
@@ -1206,7 +1289,7 @@ await check('receipt: lists what they did, saves as a picture, and can be paid w
   await ctx.close();
 });
 await check('time of day: coffee in the morning, a shake by day, chocolate at midnight', async () => {
-  for (const [now, drink, line] of [[MORNING, 'coffee', /8:30 am in Hyderabad/], [AFTERNOON, 'strawberry', /3:30 pm in Hyderabad/], [MIDNIGHT, 'chocolate', /12:30 am in Hyderabad.*breakfast/]]) {
+  for (const [now, drink, line] of [[MORNING, 'coffee', /8:30 am in Bangalore/], [AFTERNOON, 'strawberry', /3:30 pm in Bangalore/], [MIDNIGHT, 'chocolate', /12:30 am in Bangalore.*breakfast/]]) {
     const { ctx, page, errors } = await open({ now });
     await waitShake(page);
     assert.equal(await page.evaluate(() => window.__portfolio.shake.flavour()), drink);
@@ -1218,7 +1301,7 @@ await check('time of day: coffee in the morning, a shake by day, chocolate at mi
 await check('losers board: shows the week, offers a place only to the truly bad, and asks first', async () => {
   const { ctx, page, errors } = await open();
   const sent = [];
-  const worst = [{ name: 'Soggy Waffle', game: 'pour', score: 0, ms: 1200 }, { name: 'Wobbly Straw', game: 'recipe', score: 1, ms: 2000 }, { name: 'Sleepy Mango', game: 'catch', score: 2, ms: 3000 }];
+  const worst = [{ name: 'Soggy Waffle', game: 'pour', score: 0, ms: 1200 }, { name: 'Wobbly Straw', game: 'recipe', score: 1, ms: 2000 }, { name: 'Sleepy Mango', game: 'odd', score: 2, ms: 3000 }];
   await page.route('https://shaik-idris.netlify.app/api/losers', (r) => {
     if (r.request().method() === 'POST') { sent.push(JSON.parse(r.request().postData())); return r.fulfill({ json: { you: 'Dizzy Crumb', worst }, headers: { 'access-control-allow-origin': '*' } }); }
     return r.fulfill({ json: { worst }, headers: { 'access-control-allow-origin': '*' } });
@@ -1302,6 +1385,58 @@ await check('before and after: drag, tap, touch or arrow keys wipe the mess clea
     const cut = await w.evaluate((el) => [...el.querySelectorAll('.wipe-side *')].filter((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).display !== 'inline').map((n) => n.textContent.slice(0, 30)));
     assert.deepEqual(cut, []);
     assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+await check('before and after: the handle is whole at both ends', async () => {
+  for (const opts of [{}, { viewport: { width: 900, height: 700 } }, PHONE, devices['iPhone SE']]) {
+    const { ctx, page } = await open(opts);
+    await page.locator('.wipe').scrollIntoViewIfNeeded(); await page.waitForTimeout(1600);
+    await page.locator('.wipe input').focus();
+    for (const key of ['Home', 'End']) {
+      await page.keyboard.press(key);
+      const r = await page.evaluate(() => {
+        const h = document.querySelector('.wipe-handle svg'), b = h.getBoundingClientRect(); let cut = '';
+        for (let n = h.parentElement; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n), c = n.getBoundingClientRect(); if ((o.overflowX !== 'visible' || o.clipPath !== 'none') && (b.left < c.left || b.right > c.right)) cut = n.className || n.id; }
+        return { cut, l: b.left, r: innerWidth - b.right, over: document.documentElement.scrollWidth - innerWidth };
+      });
+      assert.ok(!r.cut && r.l >= 0 && r.r >= 0 && r.over <= 0, `${opts.viewport?.width ?? 1280} ${key}: ${JSON.stringify(r)}`);
+    }
+    await ctx.close();
+  }
+});
+await check('tour: only the part being talked about is clear, the rest is dimmed and blurred', async () => {
+  for (const opts of [{}, PHONE, { colorScheme: 'dark' }]) {
+    const { ctx, page } = await open(opts);
+    await page.getByRole('button', { name: /60-second tour/ }).click();
+    await page.locator('.tour').waitFor();
+    for (let i = 0; i < 8; i++) {
+      await page.waitForTimeout(1000);
+      const r = await page.evaluate(() => {
+        const v = document.querySelector('.tour-veil'), c = getComputedStyle(v), t = document.querySelector('.is-toured').getBoundingClientRect(), h = v.dataset.hole.split(' ').map(Number);
+        return { blur: c.backdropFilter, shown: c.opacity, holds: h[0] <= t.left && h[1] <= t.top && h[2] >= t.right && h[3] >= t.bottom, snug: t.left - h[0] < 40 && h[3] - t.bottom < 40, under: Number(c.zIndex) < Number(getComputedStyle(document.querySelector('.tour')).zIndex), clip: c.clipPath.slice(0, 5) };
+      });
+      assert.match(r.blur, /blur/); assert.ok(r.holds && r.snug && r.under && r.shown === '1' && r.clip === 'path(', `step ${i}: ${JSON.stringify(r)}`);
+      if (i < 7) await page.getByRole('button', { name: 'Next' }).click();
+    }
+    // Looking around for yourself clears it; so does ending the tour.
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.evaluate(() => document.body.dispatchEvent(new WheelEvent('wheel', { deltaY: 50, bubbles: true })));
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.tour-veil')).opacity === '0');
+    await page.locator('.tour .hold').click();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.tour-veil')).opacity === '1');
+    await page.getByRole('button', { name: 'End tour' }).click();
+    assert.equal(await page.locator('.tour-veil').count(), 0);
+    await ctx.close();
+  }
+});
+await check('tour: the bar announces itself with a wave, unless motion is reduced', async () => {
+  for (const [opts, waves] of [[{}, true], [{ reducedMotion: 'reduce' }, false]]) {
+    const { ctx, page } = await open(opts);
+    await page.getByRole('button', { name: /60-second tour/ }).click();
+    await page.locator('.tour').waitFor();
+    const n = await page.evaluate(() => document.querySelector('.tour').getAnimations({ subtree: true }).filter((a) => /wave|arrive/.test(a.animationName)).length);
+    assert.equal(n > 0, waves);
     await ctx.close();
   }
 });
