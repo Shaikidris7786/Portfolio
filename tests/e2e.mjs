@@ -790,7 +790,7 @@ await check('games: every game explains itself and waits for Start', async () =>
     assert.equal(await look(), before, `${name} started by itself`);
     await box.getByRole('button', { name: 'Start game' }).tap();
     assert.equal(await box.isVisible(), false);
-    if (!/Pour|Catch/.test(name)) { await page.waitForTimeout(300); assert.notEqual(await look(), before, `${name} runs`); }
+    if (!/Pour|Catch/.test(name)) { let moved = false; for (let i = 0; i < 20 && !moved; i++) { await page.waitForTimeout(100); moved = await look() !== before; } assert.ok(moved, `${name} runs`); }
     await page.locator('.game-close').tap();
   }
   assert.deepEqual(errors, []);
